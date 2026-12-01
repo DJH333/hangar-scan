@@ -184,7 +184,9 @@ class Run:
             if on_block is not None:
                 on_block(P, O, keep)
             self.acc.add(P[keep], Sg[keep], O[keep], code)
-            self.wm.add_object_points(P[keep])
+            # World model: mobile returns within 10 cm of the floor are not trusted
+            # (residual floor noise would appear as low "obstacles" around a robot).
+            self.wm.add_object_points(P[keep & (P[:, 2] > 0.10)])
             self.stats["points_raw"] += len(P); self.stats["points_object"] += int(keep.sum())
             if keep.any():
                 last_t = t[ks[-1]]
@@ -218,7 +220,7 @@ class Run:
 
         def carve_cb(P, O, keep):
             self.wm.carve(O, P, self.rng, max_rays=150000, z_band=(0.0, 2.5))
-            self.wm.add_object_points(P[keep])
+            # (object points are added to the world model in process_lidar)
 
         def mark_done(a, b):
             n = int(np.hypot(b[0] - a[0], b[1] - a[1]) / (vox * 0.5)) + 2
@@ -243,7 +245,9 @@ class Run:
             tnow = r["tl"].t[-1]
             for o in other:
                 to, so = np.array(o["tl"].t), np.array(o["tl"].st)
-                fut = so[to >= tnow - 5.0][::5]
+                # only the stretch of the other robot's path that overlaps our
+                # next ~90 s matters; blocking all of it can fence a robot in
+                fut = so[(to >= tnow - 5.0) & (to <= tnow + 90.0)][::5]
                 if len(fut) == 0:
                     fut = so[-1:]
                 kk = int(np.ceil(1.8 / vox))
@@ -271,6 +275,10 @@ class Run:
                 r["waits"] = r.get("waits", 0) + 1
                 continue
             if chosen is None:
+                i0, j0 = grid.ij(pos)
+                ring = B[max(0, i0 - 6):i0 + 7, max(0, j0 - 6):j0 + 7]
+                self.log(f"{r['id']}: stop diagnostics: {len(segs)} open segments, "
+                         f"{len(mine)} in own half, blocked fraction within 1.5 m = {ring.mean():.2f}", t=tnow)
                 r["done"] = True
                 self.log(f"{r['id']}: no reachable open segment; exploration finished ({r['nseg']} segments)", t=tnow)
                 continue
@@ -306,15 +314,19 @@ class Run:
     def audit(self, name, t, pts_fn, every=1.0):
         step = max(1, int(round(every / motion.DT)))
         mn_o, mn_h = np.inf, np.inf
+        where_h = None
         for k in range(0, len(t), step):
             pts = pts_fn(k)
             do, dh = self.truth.clearance(pts)
+            if dh < mn_h:
+                where_h = (float(t[k]), np.round(pts.mean(axis=0), 2).tolist())
             mn_o, mn_h = min(mn_o, do), min(mn_h, dh)
             if do < 0.02:
                 self.collisions.append({"t": float(t[k]), "robot": name, "with": "object", "clearance_m": do})
             if dh < 0.0:
                 self.collisions.append({"t": float(t[k]), "robot": name, "with": "hangar", "clearance_m": dh})
-        self.min_clear[name] = {"object_m": round(float(mn_o), 3), "hangar_m": round(float(mn_h), 3)}
+        self.min_clear[name] = {"object_m": round(float(mn_o), 3) if np.isfinite(mn_o) else ">1.0",
+                                "hangar_m": round(float(mn_h), 3), "hangar_closest_at": where_h}
 
     # ------------------------------------------------------------ main
     def execute(self):

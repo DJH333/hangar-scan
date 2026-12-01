@@ -55,8 +55,10 @@ class HangarMap:
         dist = dist.min(axis=1)
         if exact_above is not None:
             band = np.flatnonzero((dist > exact_above) & (dist < exact_below))
-            for s in range(0, len(band), 4000):
-                b = band[s:s + 4000]
+            # small chunks: near the hangar's huge floor/wall triangles trimesh's
+            # candidate search returns thousands of faces per point (memory)
+            for s in range(0, len(band), 300):
+                b = band[s:s + 300]
                 _, dex, _ = self._prox.on_surface(p[b])
                 dist[b] = dex
         return dist

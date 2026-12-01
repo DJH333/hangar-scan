@@ -16,7 +16,6 @@ to the local plane), drop small isolated clusters, and write the PLY.
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
@@ -51,7 +50,7 @@ class VoxelAccumulator:
         rows[:, 4 + sensor_code] = w
         self.parts.append((k, rows))
         self.n_rows += len(k)
-        if self.n_rows > 12_000_000:
+        if self.n_rows > 6_000_000:
             self._reduce()
 
     def _reduce(self):
@@ -59,9 +58,14 @@ class VoxelAccumulator:
             return
         k = np.concatenate([p[0] for p in self.parts])
         r = np.concatenate([p[1] for p in self.parts])
-        g = pd.DataFrame(r).groupby(k, sort=False).sum()      # hash group-by (faster than sorting)
-        self.parts = [(g.index.to_numpy(), g.to_numpy())]
-        self.n_rows = len(g)
+        self.parts = []
+        uk, inv = np.unique(k, return_inverse=True)
+        del k
+        out = np.empty((len(uk), r.shape[1]))
+        _bincount_sum(out, inv, r)                              # one column at a time: low peak memory
+        del r, inv
+        self.parts = [(uk, out)]
+        self.n_rows = len(uk)
 
     def result(self):
         self._reduce()

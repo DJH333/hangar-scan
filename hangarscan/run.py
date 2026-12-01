@@ -1,0 +1,445 @@
+"""End-to-end autonomous run: object STL in, stitched PLY out.
+
+    python -m hangarscan.run --object path/to/object.stl --out out/scan.ply
+
+Mission timeline (simulated time):
+  t = 0 s     All 10 BLK360s start a full-dome scan (30 s mode).
+  t = 30 s    Search: background subtraction against the hangar map, then
+              clustering into the object (see autonomy/world_model.py). The
+              scanners deliver their full-resolution data cropped to the
+              detected region.
+  t = 35 s    Planning from the sensed world model; the crane and both Huskies
+              start. Every lidar block is localized against the hangar map,
+              cleaned of hangar returns and fused into the voxel accumulator.
+  end         The last measurement of any platform = time to full scan.
+
+Object-STL boundary: this file passes the object path ONLY to TruthScene
+(simulated sensing and the collision audit). Every pose the pipeline uses is
+estimated; the true poses go only to the ray caster and the audit.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+
+import numpy as np
+import yaml
+
+from .calibration import design_pose, extrinsics_from_survey, simulate_installation, simulate_survey
+from .geometry import apply_T, inv_T, pose_error
+from .io_ply import write_ply
+from .autonomy.hangar_map import HangarMap
+from .autonomy.world_model import WorldModel
+from .autonomy.localization import localize_block
+from .autonomy.merge import SENSOR_CODES, VoxelAccumulator, final_filter, remove_hangar
+from .autonomy import planner
+from .sim.truth import TruthScene
+from .sim.sensors import BLK360, XT32
+from .sim import motion
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load(p):
+    with open(os.path.join(ROOT, p)) as f:
+        return yaml.safe_load(f)
+
+
+def ray_hits_box(o, d, lo, hi):
+    """Slab test: True where the ray from o along d intersects the box."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inv = 1.0 / d
+        t1 = (lo - o) * inv; t2 = (hi - o) * inv
+    tmin = np.nanmax(np.minimum(t1, t2), axis=1)
+    tmax = np.nanmin(np.maximum(t1, t2), axis=1)
+    return (tmax >= np.maximum(tmin, 0.0))
+
+
+class Run:
+    def __init__(self, object_stl, out_ply, quick=False):
+        self.t_wall = time.time()
+        self.S = _load("config/sensors.yaml")["sensors"]
+        self.C = _load("config/system.yaml")
+        self.P = self.C["pipeline"]
+        self.rng = np.random.default_rng(self.C["seed"])
+        self.quick = quick
+        self.out_ply = out_ply
+        self.events = []
+        self.log_lines = []
+        hangar = os.path.join(ROOT, self.C["hangar"]["stl"])
+        self.truth = TruthScene(hangar, object_stl, as_built_sigma=0.01, seed=self.C["seed"])   # truth side
+        self.hmap = HangarMap(hangar)                                                         # pipeline map
+        self.wm = WorldModel()
+        self.acc = VoxelAccumulator(self.P["merge_voxel_m"])
+        self.blk = BLK360(self.S["leica_blk360_g2"])
+        self.stats = {"blocks": 0, "loc_ok": 0, "pose_err_before": [], "pose_err_after": [],
+                      "points_raw": 0, "points_object": 0}
+        self.collisions = []
+        self.min_clear = {}
+
+    def log(self, msg, t=None):
+        line = f"[{'' if t is None else f't={t:7.1f}s '}{time.time() - self.t_wall:6.1f}s wall] {msg}"
+        print(line, flush=True)
+        self.log_lines.append(line)
+
+    # ------------------------------------------------------------ phase 1
+    def fixed_scans(self):
+        F = self.C["fixed_scanners"]
+        self.fixed = []
+        for m in F["mounts"]:
+            Td = design_pose(m)
+            Tt = simulate_installation(Td, F, self.rng)       # truth (simulator only)
+            Ts = simulate_survey(Tt, F, self.rng)             # survey measurement
+            Te, _ = extrinsics_from_survey(Ts, F)             # what the pipeline uses
+            self.fixed.append({"id": m["id"], "T_true": Tt, "T_est": Te})
+            e = pose_error(Te, Tt)
+            self.log(f"{m['id']}: calibration error {1000*e[0]:.1f} mm / {e[1]*1000:.1f} mdeg")
+        thr = self.P["object_min_dist_to_hangar_m"]
+        for si, f in enumerate(self.fixed):
+            dirs = self.blk.dome_dirs(subsample=self.P["search_subsample"])
+            ps, valid, sig = self.blk.scan(self.truth, f["T_true"], dirs, self.rng)
+            pw = apply_T(f["T_est"], ps)
+            keep = remove_hangar(self.hmap, pw, sig, base=thr)
+            self.wm.carve(f["T_est"][:3, 3], pw, self.rng)
+            self.wm.carve(f["T_est"][:3, 3], pw, self.rng, max_rays=2_000_000, z_band=(0.0, 2.5))
+            self.wm.add_object_points(pw[keep], source_bit=si)
+        mask = self.wm.object_mask(self.P["cluster_min_points"])
+        bb = self.wm.bbox(mask)
+        self.log(f"search scans done; object voxels: {int(mask.sum())}", t=30.0)
+        return bb
+
+    def fixed_roi(self, bb):
+        lo, hi = bb[0] - 1.5, bb[1] + 1.5
+        corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+        for si, f in enumerate(self.fixed):
+            Ti = inv_T(f["T_est"])
+            cs = apply_T(Ti, np.vstack([corners, 0.5 * (lo + hi)]))
+            o = f["T_est"][:3, 3]
+            inside = np.all((o[:2] >= lo[:2]) & (o[:2] <= hi[:2]))
+            if inside:
+                azw, elw = None, None
+            else:
+                az = np.degrees(np.arctan2(cs[:, 1], cs[:, 0]))
+                el = np.degrees(np.arctan2(cs[:, 2], np.hypot(cs[:, 0], cs[:, 1])))
+                ac = az[-1]
+                da = (az - ac + 180) % 360 - 180
+                azw = (ac + da.min() - 2.0, ac + da.max() + 2.0)
+                elw = (el.min() - 2.0, el.max() + 2.0)
+            sub = 2 if self.quick else 1
+            dirs = self.blk.dome_dirs(subsample=sub, az_win=azw, el_win=elw)
+            ps, valid, sig = self.blk.scan(self.truth, f["T_true"], dirs, self.rng)
+            pw = apply_T(f["T_est"], ps)
+            keep = remove_hangar(self.hmap, pw, sig)
+            self.acc.add(pw[keep], sig[keep], o, SENSOR_CODES["blk360"])
+            self.wm.add_object_points(pw[keep], source_bit=si)
+            self.wm.carve(o, pw, self.rng, max_rays=300000)
+            self.wm.carve(o, pw, self.rng, max_rays=2_000_000, z_band=(0.0, 2.5))   # floor band for the Huskies
+            self.stats["points_raw"] += len(pw); self.stats["points_object"] += int(keep.sum())
+            self.log(f"{f['id']}: ROI scan {len(dirs)} rays, {int(keep.sum())} object points")
+
+    # ------------------------------------------------------------ lidar blocks
+    def process_lidar(self, name, code, xt, T_true, T_est, t, scan, on_block, bbox, dec, az_sub, prior):
+        """Simulate one moving lidar along a trajectory, in localization blocks."""
+        lo, hi = bbox
+        nb = int(round(self.P["block_seconds"] / motion.DT))
+        dirs_full, ch_full = xt.rev_dirs(az_sub=az_sub)
+        sparse = np.zeros(len(dirs_full), bool); sparse[::8] = True
+        # Revolutions to simulate: every `dec`-th one, and only while the sensor
+        # sweeps (moves across its own scan plane). While it is parked or moves
+        # inside its own plane it re-measures the same slice; skipping those
+        # revolutions only loses data (conservative, compute-only shortcut).
+        useful = np.ones(len(t), bool) if scan is None else np.asarray(scan, bool)
+        idx = np.flatnonzero(useful)[::dec]
+        last_t = None
+        for b0 in range(0, len(idx), max(1, nb // dec)):
+            ks = idx[b0:b0 + max(1, nb // dec)]
+            pts_w, sig_w, org_w = [], [], []
+            for k in ks:
+                Tt, Te = T_true[k], T_est[k]
+                dw = dirs_full @ Te[:3, :3].T
+                roi = ray_hits_box(np.broadcast_to(Te[:3, 3], dw.shape), dw, lo, hi)
+                use = roi | sparse
+                (ps, valid, sig), = xt.scan_revs(self.truth, [Tt], dirs_full[use], ch_full[use], self.rng)
+                pw = apply_T(Te, ps)
+                pts_w.append(pw); sig_w.append(sig); org_w.append(np.broadcast_to(Te[:3, 3], pw.shape))
+            if not pts_w:
+                continue
+            P = np.concatenate(pts_w); Sg = np.concatenate(sig_w); O = np.concatenate(org_w)
+            Tc, info = localize_block(self.hmap, P, prior, self.rng)
+            self.stats["blocks"] += 1
+            # diagnostic only (never fed back): pose error before/after map matching
+            kmid = ks[len(ks) // 2]
+            e0 = pose_error(T_est[kmid], T_true[kmid])[0]
+            e1 = pose_error(Tc @ T_est[kmid], T_true[kmid])[0]
+            self.stats["pose_err_before"].append(e0); self.stats["pose_err_after"].append(e1)
+            self.stats.setdefault("per_sensor", {}).setdefault(name, []).append((e0, e1, info.get("status")))
+            if info.get("status") == "ok":
+                self.stats["loc_ok"] += 1
+                P = apply_T(Tc, P); O = apply_T(Tc, O)
+            keep = remove_hangar(self.hmap, P, Sg)
+            # Object returns must lie in the detected object's region (bbox + margin).
+            keep &= np.all((P >= lo) & (P <= hi), axis=1)
+            if on_block is not None:
+                on_block(P, O, keep)
+            self.acc.add(P[keep], Sg[keep], O[keep], code)
+            self.wm.add_object_points(P[keep])
+            self.stats["points_raw"] += len(P); self.stats["points_object"] += int(keep.sum())
+            if keep.any():
+                last_t = t[ks[-1]]
+        return last_t
+
+    # ------------------------------------------------------------ ground exploration
+    def husky_explore(self, bb, roi, T0):
+        """Event-driven exploration by the two Huskies on a shared world model.
+
+        Loop: the robot whose clock is earliest takes the nearest open scan
+        segment it can reach (own half first), drives it, and its lidar data
+        updates the shared map (free space near the floor + object returns).
+        Unknown space under the object opens up as the robots see it, and new
+        segments appear. A robot stops when nothing reachable is left."""
+        g = self.C["ground_robots"]
+        floor = self.C["hangar"]["clear_floor"]
+        flo = (floor["x"][0] + 1.5, floor["y"][0] + 1.5); fhi = (floor["x"][1] - 1.5, floor["y"][1] - 1.5)
+        cx = 0.5 * (bb[0][0] + bb[1][0])
+        raw = planner.raw_lanes(bb[0], bb[1], g)
+        dec_h = self.P.get("xt32_rev_decimation_husky", 4) * (2 if self.quick else 1)
+        pe = g["pose_error"]
+        prior = {"t": 3 * pe["bias_xyz_m"] + 0.02, "r_deg": 3 * pe["bias_rpy_deg"] + 0.1}
+        R = []
+        for u in g["units"]:
+            west = u["dock"][0] <= cx
+            R.append({"id": u["id"], "tl": motion.GroundTimeline(g, u["dock"][0], u["dock"][1], np.radians(u["dock_yaw"]), t0=T0),
+                      "xt": XT32(self.S["hesai_xt32m2x"], self.rng), "west": west, "done": False,
+                      "last": None, "nseg": 0})
+        done_cells = np.zeros(self.wm.shape[:2], bool)
+        vox = self.wm.vox
+
+        def carve_cb(P, O, keep):
+            self.wm.carve(O, P, self.rng, max_rays=150000, z_band=(0.0, 2.5))
+            self.wm.add_object_points(P[keep])
+
+        def mark_done(a, b):
+            n = int(np.hypot(b[0] - a[0], b[1] - a[1]) / (vox * 0.5)) + 2
+            r = int(np.ceil(1.5 / vox))
+            for f in np.linspace(0, 1, n):
+                i = int((a[0] + f * (b[0] - a[0]) - self.wm.lo[0]) / vox); j = int((a[1] + f * (b[1] - a[1]) - self.wm.lo[1]) / vox)
+                done_cells[max(0, i - r):i + r + 1, max(0, j - r):j + r + 1] = True
+
+        it = 0
+        while any(not r_["done"] for r_ in R) and it < 400:
+            it += 1
+            r = min((x for x in R if not x["done"]), key=lambda x: x["tl"].t[-1])
+            other = [x for x in R if x is not r]
+            mask = self.wm.object_mask(self.P["cluster_min_points"])
+            grid = planner.traversability(self.wm, mask, g, bb[0] - 3.0, bb[1] + 3.0, flo, fhi)
+            B = grid.blocked
+            st = r["tl"].st[-1]
+            # the robot's own footprint is known free
+            i0, j0 = grid.ij(st[:2]); k = int(np.ceil(0.9 / vox))
+            B[max(0, i0 - k):i0 + k + 1, max(0, j0 - k):j0 + k + 1] = False
+            # keep clear of the other robot's committed path from now on
+            tnow = r["tl"].t[-1]
+            for o in other:
+                to, so = np.array(o["tl"].t), np.array(o["tl"].st)
+                fut = so[to >= tnow - 5.0][::5]
+                if len(fut) == 0:
+                    fut = so[-1:]
+                kk = int(np.ceil(1.8 / vox))
+                for q in fut:
+                    a, b_ = grid.ij(q[:2])
+                    B[max(0, a - kk):a + kk + 1, max(0, b_ - kk):b_ + kk + 1] = True
+            segs = planner.open_segments(grid, raw, done_cells)
+            mine = [sg for sg in segs if ((0.5 * (sg[0][0] + sg[1][0]) < cx) == r["west"])]
+            cands = mine if mine else segs
+            pos = (st[0], st[1])
+            order = sorted(((min(np.hypot(a[0] - pos[0], a[1] - pos[1]), np.hypot(b[0] - pos[0], b[1] - pos[1])), a, b)
+                            for a, b in cands), key=lambda z: z[0])
+            chosen = None
+            for _, a, b in order[:6]:
+                if np.hypot(b[0] - pos[0], b[1] - pos[1]) < np.hypot(a[0] - pos[0], a[1] - pos[1]):
+                    a, b = b, a
+                path = planner.astar(grid, pos, a)
+                if path is not None:
+                    chosen = (a, b, path)
+                    break
+            if chosen is None:
+                r["done"] = True
+                self.log(f"{r['id']}: no reachable open segment; exploration finished ({r['nseg']} segments)", t=tnow)
+                continue
+            a, b, path = chosen
+            self.log(f"{r['id']}: segment {r['nseg'] + 1} {np.round(a, 1)} -> {np.round(b, 1)}", t=tnow)
+            k0 = len(r["tl"].t) - 1
+            r["tl"].drive(path[1:], scan=True)
+            r["tl"].drive([b], scan=True)
+            mark_done(a, b)
+            r["nseg"] += 1
+            t, stt, _, seg = r["tl"].arrays()
+            t, stt, seg = t[k0:], stt[k0:], seg[k0:]
+            Tt = motion.husky_sensor_poses(stt, g)
+            E = motion.odometry_errors(t, seg, pe, self.rng)
+            Te = [x @ y for x, y in zip(Tt, E)]
+            lt = self.process_lidar(r["id"], SENSOR_CODES["husky"], r["xt"], Tt, Te, t, None, carve_cb, roi, dec_h,
+                                    self.P.get("xt32_az_sub_husky", 2), prior)
+            if lt is not None:
+                r["last"] = lt
+        out = {}
+        self.husky_traj = []
+        for r in R:
+            t, st, _, _ = r["tl"].arrays()
+            self.husky_traj.append((r["id"], t, st))
+            out[r["id"]] = r["last"]
+            self.log(f"{r['id']}: {r['nseg']} segments, path {self._path_len(st):.0f} m, last object data t={r['last']}")
+            self.audit(r["id"], t, lambda k, st=st: self._husky_points(st[k], g))
+        self._husky_pair_check()
+        return out
+
+    # ------------------------------------------------------------ audit
+    def audit(self, name, t, pts_fn, every=1.0):
+        step = max(1, int(round(every / motion.DT)))
+        mn_o, mn_h = np.inf, np.inf
+        for k in range(0, len(t), step):
+            pts = pts_fn(k)
+            do, dh = self.truth.clearance(pts)
+            mn_o, mn_h = min(mn_o, do), min(mn_h, dh)
+            if do < 0.02:
+                self.collisions.append({"t": float(t[k]), "robot": name, "with": "object", "clearance_m": do})
+            if dh < 0.0:
+                self.collisions.append({"t": float(t[k]), "robot": name, "with": "hangar", "clearance_m": dh})
+        self.min_clear[name] = {"object_m": round(float(mn_o), 3), "hangar_m": round(float(mn_h), 3)}
+
+    # ------------------------------------------------------------ main
+    def execute(self):
+        T0 = 35.0
+        bb = self.fixed_scans()
+        if bb is None:
+            raise RuntimeError("no object found by the fixed scanners (crane search fallback: TODO)")
+        self.log(f"object bbox lo={np.round(bb[0], 2)} hi={np.round(bb[1], 2)}", t=30.0)
+        self.fixed_roi(bb)
+        mask = self.wm.object_mask(self.P["cluster_min_points"])
+        bb = self.wm.bbox(mask)
+        self.log(f"refined bbox lo={np.round(bb[0], 2)} hi={np.round(bb[1], 2)}", t=T0)
+        roi = (bb[0] - 2.0, bb[1] + 2.0)
+        end_times = {"blk360": 30.0}
+
+        # ---- crane
+        cc = self.C["crane"]
+        moves = planner.plan_crane(self.wm, mask, cc, lambda m: self.log(m, t=T0))
+        tl = motion.CraneTimeline(cc, [cc["parked"]["bridge_x"], cc["parked"]["trolley_y"], cc["hoisted_head"]["z_max"]], t0=T0)
+        for mv in moves:
+            tl.move(mv["to"], mv["scan"], mv["label"])
+        t, xyz, scanf, seg = tl.arrays()
+        self.crane_traj = (t, xyz)
+        xt_rigid = XT32(self.S["hesai_xt32m2x"], self.rng)
+        xt_head = XT32(self.S["hesai_xt32m2x"], self.rng)
+        dec_c = self.P["xt32_rev_decimation"] * (3 if self.quick else 1)
+        vel = np.gradient(xyz, t, axis=0)
+        sweeping = {"rigid": np.abs(vel[:, 0]) > 0.05,      # spin axis x: sweeps when moving along x
+                    "head": np.abs(vel[:, 1]) > 0.05}       # spin axis y: sweeps when moving along y
+        for which, xt, code, pe in (("rigid", xt_rigid, SENSOR_CODES["crane_rigid"], cc["rigid_lidar"]["pose_error"]),
+                                    ("head", xt_head, SENSOR_CODES["crane_head"], cc["hoisted_head"]["pose_error"])):
+            Tt = motion.crane_sensor_poses(xyz, t, cc, which, self.rng)
+            E = motion.odometry_errors(t, seg, pe, self.rng)
+            Te = [a @ b for a, b in zip(Tt, E)]
+            prior = {"t": 3 * pe["bias_xyz_m"] + 0.01, "r_deg": 3 * pe["bias_rpy_deg"] + 0.05}
+            lt = self.process_lidar(f"crane_{which}", code, xt, Tt, Te, t, sweeping[which], None, roi, dec_c,
+                                   self.P.get("xt32_az_sub_crane", 2), prior)
+            end_times[f"crane_{which}"] = lt
+            self.log(f"crane {which} lidar done; last object data at t={lt}", t=lt)
+        self.audit("crane_head", t, lambda k: self._head_points(xyz[k], cc))
+
+        # ---- Huskies: explore and scan (see husky_explore)
+        end_times.update(self.husky_explore(bb, roi, T0))
+
+        # ---- merge
+        p, cnt, sensor, sig = self.acc.result()
+        self.log(f"fused voxels: {len(p)}")
+        p, sensor = final_filter(p, cnt, sensor, sig, self.log)
+        if len(p) > self.P["final_max_points"]:
+            k = self.rng.choice(len(p), self.P["final_max_points"], replace=False)
+            p, sensor = p[k], sensor[k]
+        os.makedirs(os.path.dirname(os.path.abspath(self.out_ply)), exist_ok=True)
+        write_ply(self.out_ply, p, sensor)
+        t_full = max(v for v in end_times.values() if v is not None)
+        summary = {
+            "time_to_full_scan_s": round(float(t_full), 1),
+            "time_to_full_scan_min": round(float(t_full) / 60, 2),
+            "end_times_s": {k: (None if v is None else round(float(v), 1)) for k, v in end_times.items()},
+            "points_output": int(len(p)),
+            "blocks": self.stats["blocks"], "blocks_localized": self.stats["loc_ok"],
+            "mobile_pose_err_mm_before_map_match_median": round(1000 * float(np.median(self.stats["pose_err_before"])), 2),
+            "mobile_pose_err_mm_after_map_match_median": round(1000 * float(np.median(self.stats["pose_err_after"])), 2),
+            "pose_err_mm_by_sensor_median_before_after": {
+                k: [round(1000 * float(np.median([a for a, _, _ in v])), 1), round(1000 * float(np.median([b for _, b, _ in v])), 1),
+                    round(1000 * float(np.percentile([b for _, b, _ in v], 95)), 1)]
+                for k, v in self.stats.get("per_sensor", {}).items()},
+            "collisions": self.collisions, "min_clearance": self.min_clear,
+            "battery": self._battery(end_times),
+            "wall_time_s": round(time.time() - self.t_wall, 1),
+        }
+        self.log(json.dumps(summary, indent=1))
+        with open(os.path.splitext(self.out_ply)[0] + "_runlog.json", "w") as f:
+            json.dump({"summary": summary, "log": self.log_lines}, f, indent=1)
+        return summary
+
+    # ------------------------------------------------------------ helpers
+    def _path_len(self, st):
+        return float(np.sum(np.hypot(np.diff(st[:, 0]), np.diff(st[:, 1]))))
+
+    def _husky_points(self, s, g):
+        L, W = g["footprint_m"]["length"], g["footprint_m"]["width"]
+        H = g["body_height_m"]
+        u = np.linspace(-0.5, 0.5, 5)
+        loc = np.array([[a * L, b * W, z] for a in u for b in u for z in (0.15, H)] +
+                       [[0.0, 0.0, g["sensor_height_m"] + 0.05], [0.0, 0.0, g["sensor_height_m"] - 0.05]])
+        c, s_ = np.cos(s[2]), np.sin(s[2])
+        R = np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
+        return loc @ R.T + np.array([s[0], s[1], 0.0])
+
+    def _head_points(self, q, cc):
+        h = 0.35
+        u = np.linspace(-h, h, 4)
+        box = np.array([[a, b, c] for a in u for b in u for c in u]) + q
+        # Cable points stop at 19.0 m: the hangar STL contains the crane bridge,
+        # trolley and hook parked at x = -12 m, and our crane is not in the ray-cast
+        # scene, so the moving cable would otherwise "collide" with the parked copy.
+        cable = np.array([[q[0], q[1], z] for z in np.arange(q[2] + h, 19.0, 0.5)])
+        return np.vstack([box, cable]) if len(cable) else box
+
+    def _husky_pair_check(self):
+        if len(self.husky_traj) < 2:
+            return
+        (_, t1, s1), (_, t2, s2) = self.husky_traj[:2]
+        t = np.arange(max(t1[0], t2[0]), min(t1[-1], t2[-1]), 0.5)
+        if len(t) == 0:
+            return
+        a = np.stack([np.interp(t, t1, s1[:, 0]), np.interp(t, t1, s1[:, 1])], 1)
+        b = np.stack([np.interp(t, t2, s2[:, 0]), np.interp(t, t2, s2[:, 1])], 1)
+        d = np.linalg.norm(a - b, axis=1)
+        self.min_clear["husky_pair_centre_m"] = round(float(d.min()), 2)
+        for k in np.flatnonzero(d < 1.25):
+            self.collisions.append({"t": float(t[k]), "robot": "HUSKY-1/HUSKY-2", "with": "robot", "centre_dist_m": float(d[k])})
+
+    def _battery(self, end_times):
+        g = self.C["ground_robots"]["battery"]
+        out = {}
+        for rid, t, st in getattr(self, "husky_traj", []):
+            dur_h = (t[-1] - t[0]) / 3600
+            out[rid] = {"runtime_used_pct": round(100 * dur_h / g["runtime_h"], 1), "recharge_needed": bool(dur_h > g["runtime_h"])}
+        n = self.S["leica_blk360_g2"]["simulated"]["battery"]["scans_per_charge_assumed"]
+        out["blk360_each"] = {"scans": 1, "battery_used_pct": round(100 / n, 1)}
+        return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Autonomous hangar scan: object STL -> stitched PLY")
+    ap.add_argument("--object", required=True, help="object STL (used ONLY by the simulator's ray caster/audit)")
+    ap.add_argument("--out", default="out/scan.ply")
+    ap.add_argument("--quick", action="store_true", help="coarser simulation for development")
+    a = ap.parse_args()
+    Run(a.object, a.out, quick=a.quick).execute()
+
+
+if __name__ == "__main__":
+    main()

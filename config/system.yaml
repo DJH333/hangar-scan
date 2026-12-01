@@ -1,0 +1,136 @@
+# System layout: where each sensor is mounted, which platform carries it,
+# platform kinematics and the pose-estimation error models.
+#
+# Every number below is a design value or an assumption. Assumptions are marked
+# ASSUMED with a reason; anything to verify against a vendor is marked VERIFY.
+# Nothing in this file is tuned per test object (Rule 10).
+
+seed: 7            # one fixed seed for all runs; the result does not depend on a tuned seed
+
+hangar:
+  stl: data/hangar.stl
+  floor_z: 0.0
+  clear_floor: {x: [-40.0, 40.0], y: [-36.0, 36.0]}
+
+# ---------------------------------------------------------------------------
+# Fixed scanners: 10 x Leica BLK360 G2 on catwalk brackets.
+# 12 m deck: upright, on a bracket clamped to the top rail, 0.4 m inboard of the
+#            toe board, so the deck and guardrail don't block downward views.
+# 6 m deck:  inverted (hanging) below the deck edge; blind cone points up and
+#            the scanner sees straight down to the floor and under low objects.
+# Poses: x, y, z [m]; yaw [deg] (heading of the scanner's zero azimuth).
+# ---------------------------------------------------------------------------
+fixed_scanners:
+  sensor: leica_blk360_g2
+  mounts:
+    - {id: T12-S1, xyz: [-26.0, -34.1, 13.3], yaw: 90,  inverted: false}
+    - {id: T12-S2, xyz: [  0.0, -34.1, 13.3], yaw: 90,  inverted: false}
+    - {id: T12-S3, xyz: [ 26.0, -34.1, 13.3], yaw: 90,  inverted: false}
+    - {id: T12-N1, xyz: [-26.0,  34.1, 13.3], yaw: -90, inverted: false}
+    - {id: T12-N2, xyz: [  0.0,  34.1, 13.3], yaw: -90, inverted: false}
+    - {id: T12-N3, xyz: [ 26.0,  34.1, 13.3], yaw: -90, inverted: false}
+    - {id: T06-W,  xyz: [-38.1,   0.0,  5.6], yaw: 0,   inverted: true}
+    - {id: T06-E,  xyz: [ 38.1,   0.0,  5.6], yaw: 180, inverted: true}
+    - {id: T06-S,  xyz: [ 13.0, -34.1,  5.6], yaw: 90,  inverted: true}
+    - {id: T06-N,  xyz: [-13.0,  34.1,  5.6], yaw: -90, inverted: true}
+
+  # Installation tolerance: how far the as-installed scanner is from the design
+  # value above. This is the TRUE pose in the simulator, which only the
+  # simulator knows.
+  install_error_sigma: {xyz_m: 0.010, rpy_deg: 0.30}
+
+  # Calibration (survey) error: how far our ESTIMATED pose is from the true
+  # pose. See hangarscan/autonomy/calibration.py for the method and the reasoning.
+  survey_error_sigma:
+    xyz_m: 0.002          # total-station resection to >=4 surveyed hangar targets
+    roll_pitch_deg: 0.005 # scanner tilt sensor + resection
+    yaw_deg: 0.010        # heading from target resection
+
+# ---------------------------------------------------------------------------
+# Overhead crane (facility equipment, already installed).
+# ASSUMED kinematics: GMR doesn't give crane speeds. Values are typical of a
+# double-girder bridge crane with variable-frequency drives (VFD). VERIFY with the
+# hangar's crane data sheet.
+# ---------------------------------------------------------------------------
+crane:
+  parked: {bridge_x: -12.0, trolley_y: 6.0}
+  bridge_x_range: [-37.0, 37.0]
+  trolley_y_range: [-32.0, 32.0]
+  bridge_speed: 0.5          # m/s   (30 m/min)
+  bridge_accel: 0.2          # m/s^2
+  trolley_speed: 0.33        # m/s   (20 m/min)
+  trolley_accel: 0.2
+  hoist_speed: 0.10          # m/s   (6 m/min)
+  keep_clear_margin_m: 1.0   # minimum planned distance from any sensed or unknown voxel (GMR: hook clears the 787 tail by 2.5 m)
+
+  rigid_lidar:               # XT32M2X bolted under the trolley frame
+    sensor: hesai_xt32m2x
+    z: 19.6
+    spin_axis: x             # scan plane is the y-z cross-section (push-broom along x)
+    pose_error:              # trolley/bridge laser distance sensors + rail survey + IMU
+      bias_xyz_m: 0.005
+      bias_rpy_deg: 0.05
+      walk_xyz_m_per_sqrt_s: 0.0005
+      walk_rpy_deg_per_sqrt_s: 0.003
+      white_xyz_m: 0.001
+      white_rpy_deg: 0.005
+
+  hoisted_head:              # XT32M2X on a 4-fall anti-sway sensor head under the hook
+    sensor: hesai_xt32m2x
+    z_max: 19.1
+    z_min: 2.5
+    spin_axis: y             # scan plane is the x-z cross-section (push-broom along y)
+    sway_amplitude_m: 0.008  # residual sway with 4-fall reeving
+    sway_period_s: 6.0
+    pose_error:              # hoist encoder + trolley sensors + head IMU (MTi-class)
+      bias_xyz_m: 0.008
+      bias_rpy_deg: 0.10
+      walk_xyz_m_per_sqrt_s: 0.001
+      walk_rpy_deg_per_sqrt_s: 0.01
+      white_xyz_m: 0.002
+      white_rpy_deg: 0.02
+
+# ---------------------------------------------------------------------------
+# Ground robots: 2 x Clearpath Husky A300, each with a side-mounted XT32M2X.
+# ---------------------------------------------------------------------------
+ground_robots:
+  sensor: hesai_xt32m2x
+  units:
+    - {id: HUSKY-1, dock: [-36.0, -31.0], dock_yaw: 0}
+    - {id: HUSKY-2, dock: [ 36.0,  31.0], dock_yaw: 180}
+  footprint_m: {length: 0.99, width: 0.70}
+  body_height_m: 0.38
+  sensor_height_m: 0.80      # lidar centre above floor (short mast)
+  overall_height_m: 0.88
+  scan_speed: 0.8            # m/s while scanning (max 2.0 m/s per Clearpath)
+  transit_speed: 1.5         # m/s
+  turn_rate_deg_s: 45
+  clearance_margin_m: 0.6    # from the robot body to any sensed or unknown cell
+  spin_axis: travel          # scan plane perpendicular to the direction of travel
+  battery:
+    option: Standard 40 Ah LiFePO4 (4 h typical runtime)   # Clearpath A300 spec comparison
+    runtime_h: 4.0
+    charge_time_h: 3.5                        # Clearpath: 3-4 h for the 40 Ah Standard pack (midpoint)
+  pose_error:                # wheel odometry + IMU, corrected by lidar localization to the hangar map
+    bias_xyz_m: 0.02
+    bias_rpy_deg: 0.15
+    walk_xyz_m_per_sqrt_s: 0.003
+    walk_rpy_deg_per_sqrt_s: 0.02
+    white_xyz_m: 0.002
+    white_rpy_deg: 0.02
+
+# ---------------------------------------------------------------------------
+# Pipeline parameters (same for every object, Rule 10)
+# ---------------------------------------------------------------------------
+pipeline:
+  search_subsample: 3          # BLK360 search scan uses every 3rd ray in each axis (0.21 deg)
+  object_min_dist_to_hangar_m: 0.04
+  cluster_voxel_m: 0.30
+  cluster_min_points: 30
+  block_seconds: 6.0           # one localization block of continuous lidar data
+  xt32_rev_decimation: 4          # crane: simulate every 4th revolution (compute; conservative)
+  xt32_rev_decimation_husky: 4    # Huskies: every 4th revolution
+  xt32_az_sub_crane: 2            # every 2nd azimuth step = 0.36 deg (the XT32's own 20 Hz resolution)
+  xt32_az_sub_husky: 2
+  merge_voxel_m: 0.015
+  final_max_points: 4000000

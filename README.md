@@ -1,0 +1,52 @@
+# hangar-scan — GMR Hangar Scan Challenge
+
+An autonomous system that finds an unknown object in the GMR challenge hangar,
+scans it and writes **one stitched point cloud (.ply) in the world frame**.
+
+System design: Dylan Henry. Code written with AI assistance (Claude), directed and reviewed by Dylan.
+
+## Hardware (simulated with real product specs; see `config/sensors.yaml`)
+
+| Subsystem | Product | Qty | Role |
+|---|---|---|---|
+| Fixed scanners | Leica BLK360 G2 | 10 | Catwalk brackets at 6 m / 12 m. Full-dome search plus precise side views |
+| Crane, rigid | Hesai XT32-series lidar | 1 | Bolted under the trolley, spin axis along x: push-broom over the top |
+| Crane, hoisted head | Hesai XT32-series lidar | 1 | Lowered toward low objects, spin axis along y |
+| Ground | Clearpath Husky A300 + Hesai XT32-series lidar | 2 | Explore and scan undersides, gear, wheel wells, inlets |
+
+## Run locally
+
+Requirements: Python 3.10+.
+
+```bash
+pip install -r requirements.txt
+python -m hangarscan.run --object path/to/object.stl --out out/scan.ply
+# optional: score against the ground truth (uses the object STL for scoring only)
+python -m hangarscan.eval.score --object path/to/object.stl --cloud out/scan.ply
+```
+
+`--quick` runs a coarser simulation for development. Submitted results use the default (full) settings.
+
+Outputs:
+- `out/scan.ply`: binary PLY with `x y z` (float) and `sensor` (uchar: 1 BLK360, 2 crane rigid, 3 crane head, 4 Husky)
+- `out/scan_runlog.json`: timeline, time to full scan, localization statistics, collisions, minimum clearances, battery use
+
+## Rule compliance, in one place
+
+- **Object STL (Rule 07):** read only by `hangarscan/sim/truth.py` (ray casting and the collision audit) and `hangarscan/eval/score.py` (scoring). `tests/test_isolation.py` checks that nothing in `hangarscan/autonomy/` can reach it.
+- **Poses (Rule 08):** the pipeline stitches with estimated poses only. Fixed scanners use surveyed poses with a modelled calibration error (`hangarscan/calibration.py`). Mobile sensors use odometry with drift, corrected by map-based localization against the hangar STL (`hangarscan/autonomy/localization.py`).
+- **Autonomy (Rule 10):** one fixed config and one fixed seed for every object. No per-object settings.
+- **Collisions (Rule 17):** every trajectory is audited against the true object and hangar, and the robots against each other. Results are in the run log.
+
+## Repository map
+
+```
+config/sensors.yaml        sensor specs (datasheet vs simulated, with links)
+config/system.yaml         layout, kinematics, pose-error models, pipeline parameters
+hangarscan/run.py          mission orchestration (timeline, phases, logging)
+hangarscan/calibration.py  fixed-scanner calibration: method, error budget, sampling
+hangarscan/sim/            TRUTH SIDE: ray caster, sensor noise models, true motion
+hangarscan/autonomy/       PIPELINE: hangar map, world model, planning, localization, ICP, merging
+hangarscan/eval/score.py   our scorer (coverage @100 mm and @3 mm, RMS)
+tests/                     isolation test, unseen test objects
+```

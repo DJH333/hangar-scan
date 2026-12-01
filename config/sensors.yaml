@@ -1,0 +1,69 @@
+# Sensor configuration file (challenge deliverable, Rule 02).
+#
+# For each perception sensor: field of view, range, resolution and noise, with a
+# link to the product datasheet. "datasheet" values are copied from the vendor
+# documents; "simulated" values are what the simulator actually uses. Simulated
+# values are deliberately DERATED from best-case datasheet values (the brief asks
+# for realistic tolerances, not best-case). The reason for each derating is
+# given next to it.
+#
+# VERIFY: Every datasheet value here must be checked against the linked PDF
+# before submission (see the double-check list in the project brief).
+
+sensors:
+
+  leica_blk360_g2:
+    make: Leica Geosystems
+    model: BLK360 (G2, 2022+)
+    type: terrestrial_laser_scanner        # stop-and-scan, full dome
+    datasheet: https://shop.leica-geosystems.com/blk360-technology
+    datasheet_pdf: https://entertainment.leica-geosystems.com/wp-content/uploads/2024/08/Leica_BLK360-SpecSheet.pdf
+    datasheet:
+      fov_deg: {horizontal: 360, vertical: 270}
+      range_m: {min: 0.5, max: 45}          # max range quoted at 78% albedo
+      point_rate_pts_s: 680000
+      modes_point_spacing_mm_at_10m: [6, 12, 25, 50]
+      modes_scan_time_s: [75, 30, 13, 7]     # full dome, per Leica distributor docs
+      accuracy_3d_mm: "4 mm @ 10 m (1 sigma, 78% albedo)"
+    simulated:
+      mode: 12mm_at_10m                       # 0.0688 deg angular step, 30 s full dome
+      angular_step_deg: 0.0688
+      scan_time_s: 30
+      range_m: {min: 0.5, max: 40.0}          # derated from 45 m: matte surface, unknown albedo
+      # 3D noise is modelled as range noise plus angular noise.
+      # Total at 10 m ~ 5.7 mm vs. 4 mm datasheet (x1.4 derating).
+      range_noise_mm: {a: 3.0, b_per_m: 0.15}   # sigma_r = a + b*r
+      angular_noise_deg: 0.02                     # per point, both axes
+      max_incidence_deg: 82                       # no return at more grazing incidence
+      outlier_fraction: 0.0005                    # mixed pixels / spurious returns
+      battery:
+        type: Leica GEB825 Li-Ion (swappable)
+        note: "Battery only: the G2 cannot run on external power alone (needs an installed GEB825, 7.4 V 2.6 Ah). One full-dome scan per run; batteries hot-swapped / charged via GKL825 multicharger between runs."
+        scans_per_charge_assumed: 40            # VERIFY for G2 (G1 spec 'typically >40 setups')
+
+  hesai_xt32m2x:
+    make: Hesai Technology
+    model: XT32M2X (Pandar XT32 family)
+    type: spinning_lidar
+    datasheet: https://www.hesaitech.com/product/xt32/
+    datasheet:
+      channels: 32
+      fov_deg: {horizontal: 360, vertical: 40.3, vertical_range: [-20.8, 19.5]}
+      vertical_resolution_deg: 1.3
+      horizontal_resolution_deg: {5hz: 0.09, 10hz: 0.18, 20hz: 0.36}
+      range_m: {instrumented: [0.5, 300], at_10pct_reflectivity: 80}
+      range_precision_mm_1sigma: 5
+      range_accuracy_mm: 10
+      point_rate_pts_s: 640000
+      power_w: 10
+    simulated:
+      frame_rate_hz: 10
+      horizontal_step_deg: 0.18
+      channel_elevations_deg: {start: -20.8, step: 1.3, count: 32}
+      range_m: {min: 0.5, max: 80.0}           # 10%-reflectivity figure used for matte surfaces
+      range_noise_mm: {a: 8.0, b_per_m: 0.0}     # derated from 5 mm (1 sigma) datasheet precision
+      channel_bias_mm_sigma: 5.0                 # per unit, per channel constant bias (datasheet +-10 mm accuracy)
+      angular_noise_deg: 0.03
+      max_incidence_deg: 80
+      outlier_fraction: 0.001
+      power: "Platform-powered (crane mains / Husky battery); no own battery"

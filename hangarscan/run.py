@@ -252,23 +252,30 @@ class Run:
                     B[max(0, a - kk):a + kk + 1, max(0, b_ - kk):b_ + kk + 1] = True
             segs = planner.open_segments(grid, raw, done_cells)
             mine = [sg for sg in segs if ((0.5 * (sg[0][0] + sg[1][0]) < cx) == r["west"])]
-            cands = mine if mine else segs
+            theirs = [sg for sg in segs if sg not in mine]
             pos = (st[0], st[1])
-            order = sorted(((min(np.hypot(a[0] - pos[0], a[1] - pos[1]), np.hypot(b[0] - pos[0], b[1] - pos[1])), a, b)
-                            for a, b in cands), key=lambda z: z[0])
+            dist = lambda sg: min(np.hypot(sg[0][0] - pos[0], sg[0][1] - pos[1]), np.hypot(sg[1][0] - pos[0], sg[1][1] - pos[1]))
+            # own half first (nearest first), then help with the other half
+            order = [(0, a, b) for a, b in sorted(mine, key=dist)[:12]] + [(0, a, b) for a, b in sorted(theirs, key=dist)[:12]]
             chosen = None
-            for _, a, b in order[:6]:
+            for _, a, b in order:
                 if np.hypot(b[0] - pos[0], b[1] - pos[1]) < np.hypot(a[0] - pos[0], a[1] - pos[1]):
                     a, b = b, a
                 path = planner.astar(grid, pos, a)
                 if path is not None:
                     chosen = (a, b, path)
                     break
+            if chosen is None and any(not o["done"] for o in other) and r.get("waits", 0) < 12:
+                # Blocked (often by the other robot's committed path): wait and replan.
+                r["tl"].wait(20.0)
+                r["waits"] = r.get("waits", 0) + 1
+                continue
             if chosen is None:
                 r["done"] = True
                 self.log(f"{r['id']}: no reachable open segment; exploration finished ({r['nseg']} segments)", t=tnow)
                 continue
             a, b, path = chosen
+            r["waits"] = 0
             self.log(f"{r['id']}: segment {r['nseg'] + 1} {np.round(a, 1)} -> {np.round(b, 1)}", t=tnow)
             k0 = len(r["tl"].t) - 1
             r["tl"].drive(path[1:], scan=True)

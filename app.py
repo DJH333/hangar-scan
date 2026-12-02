@@ -3,12 +3,12 @@
 Background mode (allowed by the challenge): each upload becomes a job with its
 own results page, /job/<id>. The page refreshes itself, shows progress and the
 queue position, and when the job is done offers the .ply download, the run log,
-our score and the 3D playback viewer. Up to HANGARSCAN_WORKERS jobs run at
+my score and the 3D playback viewer. Up to HANGARSCAN_WORKERS jobs run at
 once (3 on the 8-vCPU Space); later jobs wait in the queue.
 
 The pipeline is run exactly as locally:  python -m hangarscan.run --object ... --out ...
 The uploaded STL goes only to the simulator (ray casting + collision audit) and,
-after the run, to our scorer. It's the same rule boundary as the local run.
+after the run, to my scorer. It's the same rule boundary as the local run.
 
 Run locally:  python app.py   ->  http://localhost:7860
 """
@@ -163,7 +163,7 @@ def job_page(jid: str):
             pass
         kp = []
         if score:
-            kp += [(f"{score.get('coverage_100mm_pct')} %", "coverage @100 mm (our scorer)"), (f"{score.get('rms_mm')} mm", "RMS error (our scorer)")]
+            kp += [(f"{score.get('coverage_100mm_pct')} %", "coverage @100 mm (my scorer)"), (f"{score.get('rms_mm')} mm", "RMS error (my scorer)")]
         if summ:
             kp += [(f"{summ.get('time_to_full_scan_min')} min", "time to full scan (simulated)"),
                    (f"{summ.get('points_output')}", "points in .ply"), (str(len(summ.get('collisions', []))), "collisions")]
@@ -187,7 +187,7 @@ Upload an object **STL** (any size, any position in the hangar). The system find
 **2 × Clearpath Husky A300**, and returns **one stitched point cloud (.ply) in the world frame**.
 
 * **Background mode:** each upload gets its own results page. Bookmark it; a run takes about 10–20 minutes.
-* The uploaded STL is used **only** to simulate the sensors (ray casting), for the collision audit and, after the run, by our scorer. The pipeline never reads it.
+* The uploaded STL is used **only** to simulate the sensors (ray casting), for the collision audit and, after the run, by my scorer. The pipeline never reads it.
 """
 
 with gr.Blocks(title="Hangar Scan", theme=gr.themes.Soft()) as demo:
@@ -199,7 +199,7 @@ with gr.Blocks(title="Hangar Scan", theme=gr.themes.Soft()) as demo:
     btn.click(submit, inputs=f, outputs=out)
     if os.path.isdir(os.path.join(ROOT, EXAMPLE)):
         gr.Markdown("### Example: Boeing 787-10 (precomputed)\n"
-                    "[Open the 3D playback of our 787-10 run ↗](/viewer/index.html?run=/example/scan&obj=/example/object.stl&hangar=/data/hangar.stl&models=/viewer/models/)")
+                    "[Open the 3D playback of my 787-10 run ↗](/viewer/index.html?run=/example/scan&obj=/example/object.stl&hangar=/data/hangar.stl&models=/viewer/models/)")
     gr.Markdown("Code, local-run instructions and the sensor configuration: [github.com/DJH333/hangar-scan](https://github.com/DJH333/hangar-scan)")
 
 app = gr.mount_gradio_app(app, demo, path="/")

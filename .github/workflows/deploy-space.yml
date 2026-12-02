@@ -20,6 +20,15 @@ jobs:
           HF_SPACE: ${{ secrets.HF_SPACE }}
         run: |
           if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then echo "HF secrets not set; skipping"; exit 0; fi
+          # Tolerate common slips in HF_SPACE: a pasted URL, "spaces/" prefix, spaces, trailing slash.
+          HF_TOKEN="$(printf '%s' "$HF_TOKEN" | tr -d '[:space:]')"
+          SPACE="$(printf '%s' "$HF_SPACE" | tr -d '[:space:]' | sed -E 's#^https?://##; s#^huggingface.co/##; s#^spaces/##; s#/+$##')"
+          # Safe diagnosis (never prints the token): who the token belongs to, its role, and the Space.
+          curl -s -H "Authorization: Bearer $HF_TOKEN" https://huggingface.co/api/whoami-v2 \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); a=d.get('auth',{}).get('accessToken',{}); print('token account:', d.get('name'), '| role:', a.get('role'), '| error:', d.get('error'))"
+          echo "Space id has $(printf '%s' "$SPACE" | tr -cd '/' | wc -c) slash(es) (should be 1); owner part: ${SPACE%%/*}"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$SPACE")
+          echo "Space lookup HTTP $code (200 = found)"
           cp space/README.md README.md
           rm -rf .git && git init -q -b main
           git config user.email "actions@github.com" && git config user.name "GitHub Actions"
@@ -28,4 +37,4 @@ jobs:
           git lfs track "*.stl" "*.glb" "*.pdf" "*.png" "*.bin" "*.ply"
           git add .gitattributes
           git add -A && git commit -q -m "Deploy from GitHub ${GITHUB_SHA::7}"
-          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${SPACE}" main

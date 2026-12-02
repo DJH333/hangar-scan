@@ -3,7 +3,7 @@
 An autonomous system that finds an unknown object in the GMR challenge hangar,
 scans it and writes **one stitched point cloud (.ply) in the world frame**.
 
-System design: Dylan Henry. Code written with AI assistance (Claude), directed and reviewed by Dylan.
+**Authorship and AI use (Rule 14 permits AI tools):** Dylan Henry designed the system, chose the hardware and its trade-offs, researched and checked the specs and prices, and directed and reviewed the work. The code was written with an AI assistant (Anthropic's Claude) under that direction.
 
 ## Hardware (simulated with real product specs; see `config/sensors.yaml`)
 
@@ -25,7 +25,7 @@ python -m hangarscan.run --object path/to/object.stl --out out/scan.ply
 python -m hangarscan.eval.score --object path/to/object.stl --cloud out/scan.ply
 ```
 
-`--quick` runs a coarser simulation for development. Submitted results use the default (full) settings.
+The default setting is the one every result was tested with. `--fine` simulates more rays and lidar revolutions. On the 787 it gave the same coverage (99.64%), a worse RMS (19.6 vs 17.8 mm) and ~1.7× the memory (4.2 vs 2.5 GB), so it isn't the default. A 787 run takes ~20 min on 2 CPU cores; small objects take 2–10 min.
 
 Outputs:
 - `out/scan.ply`: binary PLY with `x y z` (float) and `sensor` (uchar: 1 BLK360, 2 crane rigid, 3 crane head, 4 Husky)
@@ -50,6 +50,15 @@ hangarscan/autonomy/       PIPELINE: hangar map, world model, planning, localiza
 hangarscan/eval/score.py   our scorer (coverage @100 mm and @3 mm, RMS)
 tests/                     isolation test, unseen test objects
 ```
+
+## Web app (the live link) — run it locally too
+
+```bash
+pip install "gradio>=5,<6" fastapi uvicorn
+python app.py            # -> http://localhost:7860
+```
+
+Upload an STL and you get a job with its own results page (`/job/<id>`). The page refreshes itself and, when the job is done, offers the stitched `.ply`, the run log, our score and the 3D playback. Jobs run one at a time. The hosted version is the same app in a Docker container on a Hugging Face Space (`Dockerfile`, `space/README.md`), deployed from this repo by `.github/workflows/deploy-space.yml`.
 
 ## Rule-compliance self-check (run before submitting)
 

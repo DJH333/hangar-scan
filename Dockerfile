@@ -1,6 +1,7 @@
-# Container for the live link (Hugging Face Space, Docker SDK).
+# Optional container for the web app (local or any Docker host). The Hugging Face
+# Space itself uses the Gradio SDK (see space/README.md), which is free.
 FROM python:3.11-slim
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HANGARSCAN_MODE=quick
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HANGARSCAN_MODE=standard
 RUN useradd -m -u 1000 user
 WORKDIR /app
 COPY requirements.txt .

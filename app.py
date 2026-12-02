@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RUNS = os.path.join(ROOT, "runs")
 os.makedirs(RUNS, exist_ok=True)
-MODE_ARGS = ["--quick"] if os.environ.get("HANGARSCAN_MODE", "quick") == "quick" else []
+MODE_ARGS = ["--fine"] if os.environ.get("HANGARSCAN_MODE", "standard") == "fine" else []   # standard = tested default
 EXAMPLE = os.environ.get("HANGARSCAN_EXAMPLE", "examples/b787")   # precomputed 787 run for instant viewing
 
 
@@ -186,5 +186,7 @@ with gr.Blocks(title="Hangar Scan", theme=gr.themes.Soft()) as demo:
 app = gr.mount_gradio_app(app, demo, path="/")
 
 if __name__ == "__main__":
+    # Locally and on a Hugging Face Gradio Space (which runs `python app.py` and
+    # expects the server on port 7860).
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 7860)))
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", os.environ.get("GRADIO_SERVER_PORT", 7860))))

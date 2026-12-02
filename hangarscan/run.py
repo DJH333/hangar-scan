@@ -541,9 +541,12 @@ def main():
     ap = argparse.ArgumentParser(description="Autonomous hangar scan: object STL -> stitched PLY")
     ap.add_argument("--object", required=True, help="object STL (used ONLY by the simulator's ray caster/audit)")
     ap.add_argument("--out", default="out/scan.ply")
-    ap.add_argument("--quick", action="store_true", help="coarser simulation for development")
+    ap.add_argument("--fine", action="store_true",
+                    help="finer simulation (more rays/revolutions). Tested: same coverage, worse RMS, ~1.7x memory; not the default")
+    ap.add_argument("--quick", action="store_true", help="(deprecated no-op; the default is the tested setting)")
     a = ap.parse_args()
-    Run(a.object, a.out, quick=a.quick).execute()
+    # The default ("standard") setting is the one all results were tested with.
+    Run(a.object, a.out, quick=not a.fine).execute()
 
 
 if __name__ == "__main__":

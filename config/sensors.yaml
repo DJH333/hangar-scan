@@ -45,23 +45,30 @@ sensors:
     make: Hesai Technology
     model: XT32M2X (Pandar XT32 family)
     type: spinning_lidar
-    datasheet: https://www.hesaitech.com/product/xt32/
-    datasheet:
+    datasheet: https://www.hesaitech.com/wp-content/uploads/2026/07/XT32M2X_User_Manual_X03-en-260710.pdf
+    product_page: https://www.hesaitech.com/product/xt32/
+    price:
+      usd_estimate: 5159
+      basis: "EUR 4,636.40 excl. VAT (Sensor Partners, sensorpartners.com/en/product/xt-32m/) x 1.1127 USD/EUR; single distributor, so +-15%"
+    datasheet:                                  # XT32M2X User Manual X03-en-260710, section 1.4 Specifications
       channels: 32
       fov_deg: {horizontal: 360, vertical: 40.3, vertical_range: [-20.8, 19.5]}
       vertical_resolution_deg: 1.3
       horizontal_resolution_deg: {5hz: 0.09, 10hz: 0.18, 20hz: 0.36}
+      frame_rate_hz: [5, 10, 20]
       range_m: {instrumented: [0.5, 300], at_10pct_reflectivity: 80}
-      range_precision_mm_1sigma: 5
+      range_precision_mm_1sigma: {typical: 5, standard: 10}   # standard = 3/7/15/25 m, 5-65% reflectivity
       range_accuracy_mm: 10
       point_rate_pts_s: 640000
       power_w: 10
+      weight_g: 490
+      supply_v: [9, 36]
     simulated:
       frame_rate_hz: 10
       horizontal_step_deg: 0.18
       channel_elevations_deg: {start: -20.8, step: 1.3, count: 32}
       range_m: {min: 0.5, max: 80.0}           # 10%-reflectivity figure used for matte surfaces
-      range_noise_mm: {a: 8.0, b_per_m: 0.0}     # derated from 5 mm (1 sigma) datasheet precision
+      range_noise_mm: {a: 10.0, b_per_m: 0.0}    # the manual's "standard" 1 sigma precision (not the 5 mm typical)
       channel_bias_mm_sigma: 5.0                 # per unit, per channel constant bias (datasheet +-10 mm accuracy)
       angular_noise_deg: 0.03
       max_incidence_deg: 80

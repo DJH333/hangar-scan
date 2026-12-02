@@ -186,7 +186,7 @@ class Grid2D:
         return not self.blocked[i, j]
 
 
-def traversability(wm, mask, gcfg, region_lo, region_hi, floor_lo, floor_hi):
+def traversability(wm, mask, gcfg, region_lo, region_hi, floor_lo, floor_hi, static_obstacles=None):
     vox = wm.vox
     hmax = gcfg["overall_height_m"] + gcfg["clearance_margin_m"]
     kz = int(np.ceil(hmax / vox))
@@ -198,6 +198,8 @@ def traversability(wm, mask, gcfg, region_lo, region_hi, floor_lo, floor_hi):
     inr = ((xc[:, None] >= region_lo[0]) & (xc[:, None] <= region_hi[0]) &
            (yc[None, :] >= region_lo[1]) & (yc[None, :] <= region_hi[1]))
     blocked = occ_low | (unk & inr)
+    if static_obstacles is not None:     # hangar structure from the map (e.g. the stair in the NE corner)
+        blocked |= static_obstacles
     r = gcfg["footprint_m"]
     rad = 0.5 * np.hypot(r["length"], r["width"]) + gcfg["clearance_margin_m"]
     k = int(np.ceil(rad / vox))

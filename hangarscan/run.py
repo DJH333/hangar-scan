@@ -206,6 +206,20 @@ class Run:
         flo = (floor["x"][0] + 1.5, floor["y"][0] + 1.5); fhi = (floor["x"][1] - 1.5, floor["y"][1] - 1.5)
         cx = 0.5 * (bb[0][0] + bb[1][0])
         raw = planner.raw_lanes(bb[0], bb[1], g)
+        # Hangar structure the Huskies could hit (from the hangar map only):
+        # every map sample between 3 cm and robot height + margin, inside the walls.
+        hm = self.hmap.pts
+        low = hm[(hm[:, 2] > 0.03) & (hm[:, 2] < g["overall_height_m"] + g["clearance_margin_m"])]
+        si, sok = self.wm.idx(low)
+        static = np.zeros(self.wm.shape[:2], bool)
+        si = si[sok]
+        static[si[:, 0], si[:, 1]] = True
+        lo_, hi_ = self.hmap.inner_lo, self.hmap.inner_hi
+        xc = self.wm.lo[0] + (np.arange(self.wm.shape[0]) + 0.5) * self.wm.vox
+        yc = self.wm.lo[1] + (np.arange(self.wm.shape[1]) + 0.5) * self.wm.vox
+        inside = ((xc[:, None] > lo_[0] + 0.3) & (xc[:, None] < hi_[0] - 0.3) &
+                  (yc[None, :] > lo_[1] + 0.3) & (yc[None, :] < hi_[1] - 0.3))
+        static &= inside
         dec_h = self.P.get("xt32_rev_decimation_husky", 4) * (2 if self.quick else 1)
         pe = g["pose_error"]
         prior = {"t": 3 * pe["bias_xyz_m"] + 0.02, "r_deg": 3 * pe["bias_rpy_deg"] + 0.1}
@@ -235,7 +249,7 @@ class Run:
             r = min((x for x in R if not x["done"]), key=lambda x: x["tl"].t[-1])
             other = [x for x in R if x is not r]
             mask = self.wm.object_mask(self.P["cluster_min_points"])
-            grid = planner.traversability(self.wm, mask, g, bb[0] - 3.0, bb[1] + 3.0, flo, fhi)
+            grid = planner.traversability(self.wm, mask, g, bb[0] - 3.0, bb[1] + 3.0, flo, fhi, static_obstacles=static)
             B = grid.blocked
             st = r["tl"].st[-1]
             # the robot's own footprint is known free
@@ -424,7 +438,12 @@ class Run:
         # trolley and hook parked at x = -12 m, and our crane is not in the ray-cast
         # scene, so the moving cable would otherwise "collide" with the parked copy.
         cable = np.array([[q[0], q[1], z] for z in np.arange(q[2] + h, 19.0, 0.5)])
-        return np.vstack([box, cable]) if len(cable) else box
+        pts = np.vstack([box, cable]) if len(cable) else box
+        # The STL's parked hook block (trolley y = 6 at bridge x = -12, hook down to
+        # 19.5 m) IS our crane's hook, so head/cable points within 1.5 m of it are
+        # not hangar collisions.
+        parked = np.array([-12.0, 6.0, 19.5])
+        return pts[np.linalg.norm(pts - parked, axis=1) > 1.5]
 
     def _husky_pair_check(self):
         if len(self.husky_traj) < 2:

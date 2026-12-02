@@ -97,7 +97,7 @@ ground_robots:
   sensor: hesai_xt32m2x
   units:
     - {id: HUSKY-1, dock: [-36.0, -31.0], dock_yaw: 0}
-    - {id: HUSKY-2, dock: [ 36.0,  31.0], dock_yaw: 180}
+    - {id: HUSKY-2, dock: [ 33.0,  31.0], dock_yaw: 180}   # clear of the NE-corner stair (x 35.65-37.15, y 24.5-34.8)
   footprint_m: {length: 0.99, width: 0.70}
   body_height_m: 0.38
   sensor_height_m: 0.80      # lidar centre above floor (short mast)

@@ -2,7 +2,7 @@
 # platform kinematics and the pose-estimation error models.
 #
 # Every number below is a design value or an assumption. Assumptions are marked
-# ASSUMED with a reason; anything to verify against a vendor is marked VERIFY.
+# ASSUMED with a reason.
 # Nothing in this file is tuned per test object (Rule 10).
 
 seed: 7            # one fixed seed for all runs; the result does not depend on a tuned seed
@@ -61,8 +61,9 @@ fixed_scanners:
 # ---------------------------------------------------------------------------
 # Overhead crane (facility equipment, already installed).
 # ASSUMED kinematics: GMR doesn't give crane speeds. Values are typical of a
-# double-girder bridge crane with variable-frequency drives (VFD). VERIFY with the
-# hangar's crane data sheet.
+# double-girder bridge crane with variable-frequency drives (VFD), set below the
+# Demag ZKKE catalogue maxima (long travel <=0.67 m/s, cross travel 0.42 m/s,
+# hoist 0.21 m/s). The hangar crane's own data sheet would replace them.
 # ---------------------------------------------------------------------------
 crane:
   parked: {bridge_x: -12.0, trolley_y: 6.0}

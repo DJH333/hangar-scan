@@ -39,7 +39,7 @@ sensors:
       battery:
         type: Leica GEB825 Li-Ion (swappable)
         note: "Battery only: the G2 cannot run on external power alone (needs an installed GEB825, 7.4 V 2.6 Ah). One full-dome scan per run; batteries hot-swapped / charged via GKL825 multicharger between runs."
-        scans_per_charge_assumed: 40            # VERIFY for G2 (G1 spec 'typically >40 setups')
+        scans_per_charge_assumed: 35            # G2 user manual: >35 setups per GEB825 battery (checked 2 Dec 2026)
 
   hesai_xt32m2x:
     make: Hesai Technology

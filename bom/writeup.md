@@ -58,7 +58,7 @@ Nearly all of the coverage the system misses is surface that faces down or rests
 | RMS error | 27.9 mm | 18.4 mm (16.1–18.4 mm) |
 | Coverage-to-RMS ratio | 3.29 %/mm | 5.41 %/mm |
 | Time to full scan | 55.3 min | 18.8 min (17.0–18.8 min) |
-| Hardware cost (point estimate) | $697,252 | $414,017 (41% lower) |
+| Hardware cost (point estimate) | $697,252 | $425,892 (39% lower) |
 
 Most of the saving comes from reusing what the hangar already has: the overhead crane carries two lidars, and the catwalks carry the fixed scanners. Most of the speed comes from running everything in parallel: the fixed scanners search the whole floor in one 30 s scan, then the crane and both Huskies work at the same time. Our numbers come from our own simulator and scorer, not GMR's judging runs; the scorer reproduces GMR's numbers on their sample cloud.
 
@@ -71,8 +71,8 @@ Most of the saving comes from reusing what the hangar already has: the overhead 
 
 ## 8. How it was built
 
-**Who did what.** Dylan Henry designed the system and made the hardware decisions: fixed scanners on the catwalks (10 rather than 6 or none), Clearpath Husky A300s rather than Spot, both a rigid and a hoisted lidar on the crane, and the Hesai XT32M2X for its 40° vertical field of view. He researched and checked product specifications, prices, battery life and charge times (finding, for example, that the BLK360 G2 cannot run on external power alone, and that Clearpath's product page misstates the Husky's runtimes), set up the hosting, and reviewed the results and documents.
+**Who did what.** I designed the system and made the hardware decisions: fixed scanners on the catwalks (10 rather than 6 or none), Clearpath Husky A300s rather than Spot, both a rigid and a hoisted lidar on the crane, and the Hesai XT32M2X for its 40° vertical field of view. I researched and checked product specifications, prices, battery life and charge times (finding, for example, that the BLK360 G2 cannot run on external power alone, and that Clearpath's product page misstates the Husky's runtimes), set up the hosting, and tested the live link myself.
 
-The code, this write-up and the BOM document were written by an AI assistant (Anthropic's Claude) under that direction, as Rule 14 permits. Every design decision, the reasons for it, the problems found in testing and how they were fixed are recorded in a decisions log that was kept throughout.
+The code was written by an AI assistant (Anthropic's Claude) under my direction, as Rule 14 permits. The write-up and this BOM were drafted with the same assistant from my design decisions and research; I reviewed them, verified the prices and specifications against their sources, and revised them. Every design decision, the reasons for it, the problems found in testing and how they were fixed are recorded in a decisions log kept throughout.
 
 **Links.** Live link (upload an STL, download the stitched .ply): https://djh333-hangar-scan.hf.space/ · Code, sensor configuration and local-run instructions: https://github.com/DJH333/hangar-scan

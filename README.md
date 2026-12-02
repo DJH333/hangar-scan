@@ -58,7 +58,7 @@ pip install "gradio>=5,<6" fastapi uvicorn
 python app.py            # -> http://localhost:7860
 ```
 
-Upload an STL and you get a job with its own results page (`/job/<id>`). The page refreshes itself and, when the job is done, offers the stitched `.ply`, the run log, our score and the 3D playback. Jobs run one at a time. The hosted version is the same app in a Docker container on a Hugging Face Space (`Dockerfile`, `space/README.md`), deployed from this repo by `.github/workflows/deploy-space.yml`.
+Upload an STL and you get a job with its own results page (`/job/<id>`). The page refreshes itself and, when the job is done, offers the stitched `.ply`, the run log, our score and the 3D playback. Jobs run one at a time. The hosted version is the same app in a Docker container (`Dockerfile`) on **Railway**, which builds and redeploys it from this repo on every push to `main` (`railway.toml`). (`space/` and `.github/workflows/deploy-space.yml` are an unused Hugging Face alternative; that workflow skips itself without secrets.)
 
 ## Rule-compliance self-check (run before submitting)
 

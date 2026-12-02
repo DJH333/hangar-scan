@@ -22,7 +22,7 @@ jobs:
           if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then echo "HF secrets not set; skipping"; exit 0; fi
           # Tolerate common slips in HF_SPACE: a pasted URL, "spaces/" prefix, spaces, trailing slash.
           HF_TOKEN="$(printf '%s' "$HF_TOKEN" | tr -d '[:space:]')"
-          SPACE="$(printf '%s' "$HF_SPACE" | tr -d '[:space:]' | sed -E 's#^https?://##; s#^huggingface.co/##; s#^spaces/##; s#/+$##')"
+          SPACE="$(printf '%s' "$HF_SPACE" | tr -d '[:space:]<>' | sed -E 's#^https?://##; s#^huggingface.co/##; s#^spaces/##; s#/+$##')"
           # Safe diagnosis (never prints the token): who the token belongs to, its role, and the Space.
           curl -s -H "Authorization: Bearer $HF_TOKEN" https://huggingface.co/api/whoami-v2 \
             | python3 -c "import json,sys; d=json.load(sys.stdin); a=d.get('auth',{}).get('accessToken',{}); print('token account:', d.get('name'), '| role:', a.get('role'), '| error:', d.get('error'))"

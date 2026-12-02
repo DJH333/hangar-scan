@@ -220,9 +220,14 @@ class Run:
                 on_block(P, O, keep)
             self.acc.add(P[keep], Sg[keep], O[keep], code)
             self._sample_replay(P[keep], float(t[ks[-1]]), code, 400)
-            # World model: mobile returns within 10 cm of the floor are not trusted
-            # (residual floor noise would appear as low "obstacles" around a robot).
-            self.wm.add_object_points(P[keep & (P[:, 2] > 0.10)])
+            # World model (planning map): mobile-sensor returns in the lowest map cell
+            # (below 25 cm) are not added. A small tilt error in a mobile pose lifts a
+            # floor return 10 m away by >10 cm, and such returns showed up as phantom
+            # low "obstacles" that boxed a Husky in (seed study, decisions log C-28).
+            # Real low objects are mapped by the fixed scanners (multi-view), and
+            # anything a Husky could hit also extends above 25 cm. The fused point
+            # cloud is not affected by this filter.
+            self.wm.add_object_points(P[keep & (P[:, 2] > self.P.get("mobile_min_obstacle_z_m", 0.25))])
             self.stats["points_raw"] += len(P); self.stats["points_object"] += int(keep.sum())
             if keep.any():
                 last_t = t[ks[-1]]
@@ -295,6 +300,7 @@ class Run:
             # the robot's own footprint is known free
             i0, j0 = grid.ij(st[:2]); k = int(np.ceil(0.9 / vox))
             B[max(0, i0 - k):i0 + k + 1, max(0, j0 - k):j0 + k + 1] = False
+            B_map = B.copy()        # blocked by the map alone (before the other robot's path is added)
             # keep clear of the other robot's committed path from now on
             tnow = r["tl"].t[-1]
             for o in other:
@@ -331,8 +337,11 @@ class Run:
             if chosen is None:
                 i0, j0 = grid.ij(pos)
                 ring = B[max(0, i0 - 6):i0 + 7, max(0, j0 - 6):j0 + 7]
+                ring_m = B_map[max(0, i0 - 6):i0 + 7, max(0, j0 - 6):j0 + 7]
                 self.log(f"{r['id']}: stop diagnostics: {len(segs)} open segments, "
-                         f"{len(mine)} in own half, blocked fraction within 1.5 m = {ring.mean():.2f}", t=tnow)
+                         f"{len(mine)} in own half, blocked fraction within 1.5 m = {ring.mean():.2f} "
+                         f"(map alone {ring_m.mean():.2f}; other robot done: {all(o['done'] for o in other)}; "
+                         f"waits used {r.get('waits', 0)}) at {np.round(pos, 1)}", t=tnow)
                 r["done"] = True
                 self.log(f"{r['id']}: no reachable open segment; exploration finished ({r['nseg']} segments)", t=tnow)
                 continue

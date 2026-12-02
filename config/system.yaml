@@ -136,6 +136,7 @@ ground_robots:
 # ---------------------------------------------------------------------------
 pipeline:
   checkpoint_every_s: 120      # save run progress every ~2 min of compute during exploration (resume after a restart)
+  mobile_min_obstacle_z_m: 0.25 # mobile-sensor returns below this height are not added to the planning map (C-28)
   search_subsample: 3          # BLK360 search scan uses every 3rd ray in each axis (0.21 deg)
   object_min_dist_to_hangar_m: 0.04
   cluster_voxel_m: 0.30

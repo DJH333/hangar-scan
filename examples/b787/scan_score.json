@@ -1,0 +1,30 @@
+{
+  "coverage_100mm_pct": 99.63,
+  "coverage_3mm_pct": 0.599,
+  "rms_mm": 18.43,
+  "coverage_to_rms_ratio": 5.407,
+  "points_total": 4000000,
+  "points_valid": 3971576,
+  "points_rejected_gt_100mm": 28424,
+  "median_err_mm": 9.56,
+  "p95_err_mm": 38.22,
+  "surface_area_m2": 2128.5,
+  "per_sensor": {
+    "1": {
+      "points": 163109,
+      "rms_mm": 9.73
+    },
+    "2": {
+      "points": 490563,
+      "rms_mm": 12.97
+    },
+    "3": {
+      "points": 173285,
+      "rms_mm": 22.53
+    },
+    "4": {
+      "points": 3144619,
+      "rms_mm": 19.23
+    }
+  }
+}

@@ -1,0 +1,197 @@
+{
+ "summary": {
+  "time_to_full_scan_s": 1126.1,
+  "time_to_full_scan_min": 18.77,
+  "end_times_s": {
+   "blk360": 30.0,
+   "crane_rigid": 951.7,
+   "crane_head": 801.8,
+   "HUSKY-1": 1109.3,
+   "HUSKY-2": 1126.1
+  },
+  "points_output": 4000000,
+  "blocks": 589,
+  "blocks_localized": 589,
+  "mobile_pose_err_mm_before_map_match_median": 29.09,
+  "mobile_pose_err_mm_after_map_match_median": 12.84,
+  "pose_err_mm_by_sensor_median_before_after": {
+   "crane_rigid": [
+    8.4,
+    8.7,
+    30.0
+   ],
+   "crane_head": [
+    18.2,
+    32.2,
+    71.6
+   ],
+   "HUSKY-1": [
+    34.6,
+    12.6,
+    47.1
+   ],
+   "HUSKY-2": [
+    39.5,
+    14.7,
+    50.3
+   ]
+  },
+  "collisions": [],
+  "min_clearance": {
+   "crane_head": {
+    "object_m": ">1.0",
+    "hangar_m": 1.214,
+    "hangar_closest_at": [
+     40.00000000000007,
+     [
+      -13.01,
+      4.56,
+      19.08
+     ]
+    ]
+   },
+   "HUSKY-1": {
+    "object_m": ">1.0",
+    "hangar_m": 0.139,
+    "hangar_closest_at": [
+     238.99999999999048,
+     [
+      27.74,
+      25.49,
+      0.29
+     ]
+    ]
+   },
+   "HUSKY-2": {
+    "object_m": 0.768,
+    "hangar_m": 0.138,
+    "hangar_closest_at": [
+     54.00000000000027,
+     [
+      35.69,
+      23.37,
+      0.29
+     ]
+    ]
+   },
+   "husky_pair_centre_m": 3.43
+  },
+  "battery": {
+   "HUSKY-1": {
+    "runtime_used_pct": 9.1,
+    "recharge_needed": false
+   },
+   "HUSKY-2": {
+    "runtime_used_pct": 9.2,
+    "recharge_needed": false
+   },
+   "blk360_each": {
+    "scans": 1,
+    "battery_used_pct": 2.5
+   }
+  },
+  "wall_time_s": 876.3,
+  "resumed_from_checkpoint": 0,
+  "seed": 7
+ },
+ "log": [
+  "[   6.8s wall] T12-S1: calibration error 2.9 mm / 5.3 mdeg",
+  "[   6.8s wall] T12-S2: calibration error 5.9 mm / 7.0 mdeg",
+  "[   6.8s wall] T12-S3: calibration error 3.8 mm / 10.5 mdeg",
+  "[   6.8s wall] T12-N1: calibration error 3.7 mm / 8.9 mdeg",
+  "[   6.8s wall] T12-N2: calibration error 1.4 mm / 10.4 mdeg",
+  "[   6.8s wall] T12-N3: calibration error 3.9 mm / 20.6 mdeg",
+  "[   6.8s wall] T06-W: calibration error 3.2 mm / 2.6 mdeg",
+  "[   6.8s wall] T06-E: calibration error 1.5 mm / 7.9 mdeg",
+  "[   6.8s wall] T06-S: calibration error 4.8 mm / 5.9 mdeg",
+  "[   6.8s wall] T06-N: calibration error 2.2 mm / 6.8 mdeg",
+  "[t=   30.0s   26.5s wall] search scans done; object voxels: 23106",
+  "[t=   30.0s   26.5s wall] object bbox lo=[-34.25 -30.25   0.  ] hi=[34.25 30.25 17.25]",
+  "[  30.2s wall] T12-S1: ROI scan 675526 rays, 29611 object points",
+  "[  32.1s wall] T12-S2: ROI scan 332815 rays, 44280 object points",
+  "[  35.7s wall] T12-S3: ROI scan 671427 rays, 29597 object points",
+  "[  39.2s wall] T12-N1: ROI scan 671976 rays, 29586 object points",
+  "[  40.6s wall] T12-N2: ROI scan 334863 rays, 45259 object points",
+  "[  44.0s wall] T12-N3: ROI scan 677304 rays, 29625 object points",
+  "[  46.4s wall] T06-W: ROI scan 366499 rays, 8718 object points",
+  "[  48.6s wall] T06-E: ROI scan 365222 rays, 44760 object points",
+  "[  51.8s wall] T06-S: ROI scan 474300 rays, 38345 object points",
+  "[  54.9s wall] T06-N: ROI scan 475044 rays, 45619 object points",
+  "[t=   35.0s   55.2s wall] refined bbox lo=[-34.25 -30.25   0.  ] hi=[34.25 30.25 17.25]",
+  "[  55.3s wall] checkpoint saved (fixed, 86 MB, 0.1 s)",
+  "[t=   35.0s   55.8s wall] crane: head lane 1 skipped (head z 18.9 m is not 5.0 m below the rigid lidar)",
+  "[t=   35.0s   55.8s wall] crane: head lane 2 skipped (head z 18.9 m is not 5.0 m below the rigid lidar)",
+  "[t=   35.0s   55.8s wall] crane: head lane 3 skipped (head z 18.9 m is not 5.0 m below the rigid lidar)",
+  "[t=   35.0s   55.8s wall] crane: head lane 4 skipped (head z 18.9 m is not 5.0 m below the rigid lidar)",
+  "[t=   35.0s   55.8s wall] crane plan: 4 rigid lanes, 0 head lanes, 8 moves",
+  "[t=  951.7s   98.0s wall] crane rigid lidar done; last object data at t=951.7000000001476",
+  "[t=  801.8s  118.6s wall] crane head lidar done; last object data at t=801.8000000001135",
+  "[ 119.2s wall] checkpoint saved (crane, 197 MB, 0.3 s)",
+  "[t=   35.0s  119.6s wall] HUSKY-1: segment 1 [-36.8 -32.8] -> [-36.8  32.8]",
+  "[t=   35.0s  128.5s wall] HUSKY-2: segment 1 [36.8 23.5] -> [ 36.8 -32.8]",
+  "[t=  128.3s  140.5s wall] HUSKY-1: segment 2 [-35.   32.8] -> [34.5 32.8]",
+  "[t=  130.2s  152.4s wall] HUSKY-2: segment 2 [ 35.2 -32.8] -> [-35.  -32.8]",
+  "[t=  222.8s  162.8s wall] HUSKY-1: segment 3 [4.9 7.6] -> [-35.    7.6]",
+  "[t=  225.5s  179.6s wall] HUSKY-2: segment 3 [-35.  -22.7] -> [ 35.2 -22.7]",
+  "[t=  333.2s  193.8s wall] HUSKY-2: segment 4 [ 35.2 -15.1] -> [-35.  -15.1]",
+  "[t=  339.2s  208.7s wall] HUSKY-1: segment 4 [-35.   0.] -> [4.2 0. ]",
+  "[t=  404.7s  217.3s wall] HUSKY-1: segment 5 [ 3.9 -7.6] -> [-35.   -7.6]",
+  "[t=  437.7s  226.8s wall] HUSKY-2: segment 5 [-35.   15.1] -> [35.2 15.1]",
+  "[ 243.6s wall] checkpoint saved (husky_partial, 447 MB, 0.6 s)",
+  "[t=  473.1s  244.1s wall] HUSKY-1: segment 6 [-22.8  -5.9] -> [-22.8  -1.6]",
+  "[t=  502.8s  249.9s wall] HUSKY-1: segment 7 [-22.8   1.8] -> [-22.8   5.9]",
+  "[t=  515.7s  254.8s wall] HUSKY-1: segment 8 [-22.8   9.3] -> [-22.8  13.5]",
+  "[t=  528.6s  259.2s wall] HUSKY-1: segment 9 [-22.8  16.8] -> [-22.8  31.2]",
+  "[t=  554.3s  264.0s wall] HUSKY-1: segment 10 [-24.6  22.7] -> [-35.   22.7]",
+  "[t=  575.0s  268.5s wall] HUSKY-2: segment 6 [35.2  7.6] -> [11.1  7.6]",
+  "[t=  587.2s  278.3s wall] HUSKY-1: segment 11 [-11.4  16.8] -> [-11.4  31.2]",
+  "[t=  621.8s  291.0s wall] HUSKY-2: segment 7 [11.4  5.9] -> [11.4 -8. ]",
+  "[t=  645.1s  296.1s wall] HUSKY-1: segment 12 [-13.1  22.7] -> [-21.2  22.7]",
+  "[t=  647.1s  304.0s wall] HUSKY-2: segment 8 [13.1 -7.6] -> [35.2 -7.6]",
+  "[t=  675.1s  309.7s wall] HUSKY-1: segment 13 [-11.4  13.5] -> [-11.4   9.3]",
+  "[t=  682.8s  314.5s wall] HUSKY-2: segment 9 [35.2  0. ] -> [30.9  0. ]",
+  "[t=  704.6s  318.7s wall] HUSKY-1: segment 14 [-11.4   5.9] -> [-11.4   1.8]",
+  "[t=  705.3s  321.2s wall] HUSKY-2: segment 10 [27.  0.] -> [13.1  0. ]",
+  "[t=  717.5s  329.1s wall] HUSKY-1: segment 15 [-11.4  -1.6] -> [-11.4  -5.9]",
+  "[t=  730.8s  332.4s wall] HUSKY-1: segment 16 [-11.4  -9.3] -> [-11.4 -13.5]",
+  "[t=  743.7s  340.9s wall] HUSKY-1: segment 17 [-11.4 -16.8] -> [-11.4 -21. ]",
+  "[t=  746.7s  343.3s wall] HUSKY-2: segment 11 [9.7 0. ] -> [5.8 0. ]",
+  "[t=  756.6s  350.7s wall] HUSKY-1: segment 18 [-11.4 -24.4] -> [-11.4 -31. ]",
+  "[t=  759.3s  359.2s wall] HUSKY-2: segment 12 [0.  9.3] -> [ 0.  13.5]",
+  "[ 371.4s wall] checkpoint saved (husky_partial, 578 MB, 0.8 s)",
+  "[t=  772.6s  371.8s wall] HUSKY-1: segment 19 [-22.8 -31. ] -> [-22.8 -24.4]",
+  "[t=  785.9s  390.2s wall] HUSKY-2: segment 13 [ 0.  16.8] -> [ 0.  31.2]",
+  "[t=  802.5s  410.5s wall] HUSKY-1: segment 20 [-22.8 -21. ] -> [-22.8 -16.8]",
+  "[t=  811.6s  420.4s wall] HUSKY-2: segment 14 [ 1.8 22.7] -> [35.2 22.7]",
+  "[t=  815.4s  445.2s wall] HUSKY-1: segment 21 [-22.8 -13.5] -> [-22.8  -9.3]",
+  "[t=  828.3s  451.9s wall] HUSKY-1: segment 22 [-9.7 22.7] -> [-1.6 22.7]",
+  "[t=  873.3s  479.7s wall] HUSKY-2: segment 15 [22.8 24.4] -> [22.8 31.2]",
+  "[ 497.5s wall] checkpoint saved (husky_partial, 612 MB, 0.9 s)",
+  "[t=  886.9s  498.1s wall] HUSKY-1: segment 23 [11.4 24.4] -> [11.4 31.2]",
+  "[t=  906.6s  515.5s wall] HUSKY-2: segment 16 [22.8 21. ] -> [22.8 16.8]",
+  "[t=  917.2s  531.2s wall] HUSKY-1: segment 24 [11.4 21. ] -> [11.4 16.8]",
+  "[t=  932.0s  544.7s wall] HUSKY-2: segment 17 [22.8 13.5] -> [22.8  9.3]",
+  "[t=  942.6s  553.7s wall] HUSKY-1: segment 25 [22.8  5.9] -> [22.8  1.8]",
+  "[t=  944.9s  571.7s wall] HUSKY-2: segment 18 [22.8 -1.6] -> [22.8 -5.9]",
+  "[t=  975.5s  591.2s wall] HUSKY-1: segment 26 [22.8 -9.3] -> [ 22.8 -13.5]",
+  "[t=  978.8s  612.7s wall] HUSKY-2: segment 19 [ 22.8 -16.8] -> [ 22.8 -21. ]",
+  "[ 632.9s wall] checkpoint saved (husky_partial, 659 MB, 1.7 s)",
+  "[t= 1009.4s  633.5s wall] HUSKY-1: segment 27 [ 22.8 -24.4] -> [ 22.8 -31. ]",
+  "[t= 1016.0s  661.3s wall] HUSKY-2: segment 20 [ 11.4 -21. ] -> [ 11.4 -16.8]",
+  "[t= 1049.8s  700.5s wall] HUSKY-1: segment 28 [ 11.4 -31. ] -> [ 11.4 -24.4]",
+  "[t= 1077.8s  719.6s wall] HUSKY-2: segment 21 [  0.  -16.8] -> [  0. -21.]",
+  "[t= 1079.7s  736.2s wall] HUSKY-1: segment 29 [  0.  -24.4] -> [  0. -31.]",
+  "[t= 1104.5s  753.0s wall] HUSKY-2: segment 22 [  0.  -13.5] -> [ 0.  -9.3]",
+  "[ 766.4s wall] checkpoint saved (husky_partial, 687 MB, 0.9 s)",
+  "[t= 1349.5s  779.6s wall] HUSKY-1: stop diagnostics: 0 open segments, 0 in own half, blocked fraction within 1.5 m = 0.00",
+  "[t= 1349.5s  779.6s wall] HUSKY-1: no reachable open segment; exploration finished (29 segments)",
+  "[t= 1366.5s  780.0s wall] HUSKY-2: stop diagnostics: 0 open segments, 0 in own half, blocked fraction within 1.5 m = 0.00",
+  "[t= 1366.5s  780.0s wall] HUSKY-2: no reachable open segment; exploration finished (22 segments)",
+  "[ 780.0s wall] HUSKY-1: 29 segments, path 698 m, last object data t=1109.3000000000864",
+  "[ 803.9s wall] HUSKY-2: 22 segments, path 718 m, last object data t=1126.100000000071",
+  "[ 841.0s wall] checkpoint saved (husky, 686 MB, 1.6 s)",
+  "[ 843.5s wall] fused voxels: 7785424",
+  "[ 875.9s wall] final filter: 7785424 -> 7694497 points",
+  "[ 876.3s wall] {\n \"time_to_full_scan_s\": 1126.1,\n \"time_to_full_scan_min\": 18.77,\n \"end_times_s\": {\n  \"blk360\": 30.0,\n  \"crane_rigid\": 951.7,\n  \"crane_head\": 801.8,\n  \"HUSKY-1\": 1109.3,\n  \"HUSKY-2\": 1126.1\n },\n \"points_output\": 4000000,\n \"blocks\": 589,\n \"blocks_localized\": 589,\n \"mobile_pose_err_mm_before_map_match_median\": 29.09,\n \"mobile_pose_err_mm_after_map_match_median\": 12.84,\n \"pose_err_mm_by_sensor_median_before_after\": {\n  \"crane_rigid\": [\n   8.4,\n   8.7,\n   30.0\n  ],\n  \"crane_head\": [\n   18.2,\n   32.2,\n   71.6\n  ],\n  \"HUSKY-1\": [\n   34.6,\n   12.6,\n   47.1\n  ],\n  \"HUSKY-2\": [\n   39.5,\n   14.7,\n   50.3\n  ]\n },\n \"collisions\": [],\n \"min_clearance\": {\n  \"crane_head\": {\n   \"object_m\": \">1.0\",\n   \"hangar_m\": 1.214,\n   \"hangar_closest_at\": [\n    40.00000000000007,\n    [\n     -13.01,\n     4.56,\n     19.08\n    ]\n   ]\n  },\n  \"HUSKY-1\": {\n   \"object_m\": \">1.0\",\n   \"hangar_m\": 0.139,\n   \"hangar_closest_at\": [\n    238.99999999999048,\n    [\n     27.74,\n     25.49,\n     0.29\n    ]\n   ]\n  },\n  \"HUSKY-2\": {\n   \"object_m\": 0.768,\n   \"hangar_m\": 0.138,\n   \"hangar_closest_at\": [\n    54.00000000000027,\n    [\n     35.69,\n     23.37,\n     0.29\n    ]\n   ]\n  },\n  \"husky_pair_centre_m\": 3.43\n },\n \"battery\": {\n  \"HUSKY-1\": {\n   \"runtime_used_pct\": 9.1,\n   \"recharge_needed\": false\n  },\n  \"HUSKY-2\": {\n   \"runtime_used_pct\": 9.2,\n   \"recharge_needed\": false\n  },\n  \"blk360_each\": {\n   \"scans\": 1,\n   \"battery_used_pct\": 2.5\n  }\n },\n \"wall_time_s\": 876.3,\n \"resumed_from_checkpoint\": 0,\n \"seed\": 7\n}"
+ ]
+}

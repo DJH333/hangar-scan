@@ -10,22 +10,29 @@ scans it and writes **one stitched point cloud (.ply) in the world frame**.
 | Subsystem | Product | Qty | Role |
 |---|---|---|---|
 | Fixed scanners | Leica BLK360 G2 | 10 | Catwalk brackets at 6 m / 12 m. Full-dome search plus precise side views |
-| Crane, rigid | Hesai XT32-series lidar | 1 | Bolted under the trolley, spin axis along x: push-broom over the top |
-| Crane, hoisted head | Hesai XT32-series lidar | 1 | Lowered toward low objects, spin axis along y |
-| Ground | Clearpath Husky A300 + Hesai XT32-series lidar | 2 | Explore and scan undersides, gear, wheel wells, inlets |
+| Crane, rigid | Hesai XT32M2X lidar | 1 | Bolted under the trolley, spin axis along x: push-broom over the top |
+| Crane, hoisted head | Hesai XT32M2X lidar | 1 | Lowered toward low objects, spin axis along y |
+| Ground | Clearpath Husky A300 + Hesai XT32M2X lidar | 2 | Explore and scan undersides, gear, wheel wells, inlets |
 
 ## Run locally
 
-Requirements: Python 3.10+.
+Requirements: Python 3.10+ and git.
 
 ```bash
+git clone https://github.com/DJH333/hangar-scan.git
+cd hangar-scan
 pip install -r requirements.txt
+# quick check (~2 min): the 0.7 m test part included in the repo
+python -m hangarscan.run --object tests/objects/small_part.stl --out out/scan.ply
+# any object:
 python -m hangarscan.run --object path/to/object.stl --out out/scan.ply
 # optional: score against the ground truth (uses the object STL for scoring only)
 python -m hangarscan.eval.score --object path/to/object.stl --cloud out/scan.ply
 ```
 
-The default setting is the one every result was tested with. `--fine` simulates more rays and lidar revolutions. On the 787 it gave the same coverage (99.64%), a worse RMS (19.6 vs 17.8 mm) and ~1.7× the memory (4.2 vs 2.5 GB), so it isn't the default. A 787 run takes ~20 min on 2 CPU cores; small objects take 2–10 min.
+The default setting is the one every result was tested with. `--fine` simulates more rays and lidar revolutions. On the 787 it gave the same coverage (99.64%), no better RMS (19.6 mm vs 16.1–18.4 mm for the default over five noise draws) and ~1.7× the memory (4.2 vs 2.5 GB), so it isn't the default. A 787 run takes ~15–20 min on 2 CPU cores; small objects take 2–10 min.
+
+**Results** (default setting; scores and run logs in `results/`): 787-10 99.63% coverage @100 mm, 18.4 mm RMS, 18.8 min to full scan, 0 collisions (five noise draws: 99.61–99.63%, 16.1–18.4 mm, 17.0–18.8 min).
 
 **Interrupted runs resume.** A run saves a checkpoint (`out/scan_ckpt.pkl`) after the fixed scans, after the crane, every ~2 min of compute during Husky exploration, and after the Huskies. If the run is stopped (machine restart, Ctrl-C), running the same command again continues from the last checkpoint and gives the same result as an uninterrupted run (tested by killing a run mid-exploration). The checkpoint is matched to the same simulated object, config and setting, and is deleted when the run finishes. `--no-resume` starts fresh. The checkpoint fingerprint comes from the simulator's truth side; the checkpoint code never opens the object STL.
 
@@ -60,7 +67,7 @@ pip install "gradio>=5,<6" fastapi uvicorn
 python app.py            # -> http://localhost:7860
 ```
 
-Upload an STL and you get a job with its own results page (`/job/<id>`). The page refreshes itself and, when the job is done, offers the stitched `.ply`, the run log, our score and the 3D playback. Jobs run one at a time. The hosted version is the same app in a Docker container (`Dockerfile`) on a **Hugging Face Space** (Docker SDK, CPU Upgrade hardware: 8 vCPU / 32 GB). `.github/workflows/deploy-space.yml` deploys it from this repo on every push to `main`, using `space/README.md` as the Space config. Up to 3 jobs run in parallel there (`HANGARSCAN_WORKERS`). (`railway.toml` is an unused alternative host config.)
+Upload an STL and you get a job with its own results page (`/job/<id>`). The page refreshes itself and, when the job is done, offers the stitched `.ply`, the run log, our score and the 3D playback. Jobs run one at a time locally. The hosted version is the same app in a Docker container (`Dockerfile`) on a **Hugging Face Space** (Docker SDK, CPU Upgrade hardware: 8 vCPU / 32 GB). `.github/workflows/deploy-space.yml` deploys it from this repo on every push to `main`, using `space/README.md` as the Space config. Up to 3 jobs run in parallel there (`HANGARSCAN_WORKERS`). (`railway.toml` is an unused alternative host config.)
 
 ## Rule-compliance self-check (run before submitting)
 
@@ -70,6 +77,13 @@ From the repo folder:
 python tests/test_isolation.py                     # must print: isolation tests passed
 grep -n -E "T_true|\bTt\b" hangarscan/run.py       # every use of a TRUE pose
 grep -rn "object_stl" hangarscan/                  # every use of the object STL path
+```
+
+On Windows PowerShell, use `Select-String` instead of `grep`:
+
+```powershell
+Select-String -Path hangarscan\run.py -Pattern "T_true|\bTt\b"
+Get-ChildItem hangarscan -Recurse -Filter *.py | Select-String "object_stl"
 ```
 
 What a pass looks like:

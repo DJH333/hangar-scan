@@ -81,6 +81,7 @@ class Run:
         self.acc = VoxelAccumulator(self.P["merge_voxel_m"])
         self.blk = BLK360(self.S["leica_blk360_g2"])
         # checkpoint for resuming an interrupted run (see checkpoint.py)
+        os.makedirs(os.path.dirname(os.path.abspath(out_ply)), exist_ok=True)   # output folder may not exist yet
         self.ck_path = checkpoint.path_for(out_ply)
         self.ck_fp = checkpoint.fingerprint(self.truth.scene_id, ROOT, quick, self.C["seed"])
         self.ck = checkpoint.load(self.ck_path, self.ck_fp) if resume else None

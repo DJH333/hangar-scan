@@ -50,6 +50,7 @@ def path_for(out_ply):
 
 
 def save(path, payload):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)   # e.g. out/ on a fresh clone
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:
         pickle.dump(payload, f, protocol=pickle.HIGHEST_PROTOCOL)

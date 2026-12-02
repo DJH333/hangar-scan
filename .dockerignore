@@ -1,0 +1,5 @@
+.git
+out
+runs
+__pycache__
+*.pyc

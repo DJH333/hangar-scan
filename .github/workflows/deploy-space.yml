@@ -1,0 +1,27 @@
+# Deploys this repo to the Hugging Face Space on every push to main.
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   HF_TOKEN : a Hugging Face access token with write permission
+#   HF_SPACE : the Space id, e.g. "your-hf-username/hangar-scan"
+name: Deploy to Hugging Face Space
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Push to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ secrets.HF_SPACE }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then echo "HF secrets not set; skipping"; exit 0; fi
+          cp space/README.md README.md
+          rm -rf .git && git init -q -b main
+          git config user.email "actions@github.com" && git config user.name "GitHub Actions"
+          git add -A && git commit -q -m "Deploy from GitHub ${GITHUB_SHA::7}"
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main

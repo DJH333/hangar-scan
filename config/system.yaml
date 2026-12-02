@@ -135,6 +135,7 @@ ground_robots:
 # Pipeline parameters (same for every object, Rule 10)
 # ---------------------------------------------------------------------------
 pipeline:
+  checkpoint_every_s: 120      # save run progress every ~2 min of compute during exploration (resume after a restart)
   search_subsample: 3          # BLK360 search scan uses every 3rd ray in each axis (0.21 deg)
   object_min_dist_to_hangar_m: 0.04
   cluster_voxel_m: 0.30

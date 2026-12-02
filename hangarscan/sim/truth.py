@@ -43,6 +43,11 @@ class TruthScene:
             v += self.hangar.vertex_normals * field[:, None]
             self.hangar = trimesh.Trimesh(v, self.hangar.faces, process=False)
         self._object = trimesh.load(object_path, force="mesh")      # truth only
+        # Identity of the simulated world, used only to match a run checkpoint
+        # to the same object (hash of the mesh; never passed to the pipeline).
+        import hashlib
+        self.scene_id = hashlib.sha1(np.ascontiguousarray(self._object.vertices).tobytes()
+                                     + np.ascontiguousarray(self._object.faces).tobytes()).hexdigest()
         self._n_hangar_faces = len(self.hangar.faces)
         self._scene = trimesh.util.concatenate([self.hangar, self._object])
         self._normals = self._scene.face_normals

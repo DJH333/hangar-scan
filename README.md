@@ -27,6 +27,8 @@ python -m hangarscan.eval.score --object path/to/object.stl --cloud out/scan.ply
 
 The default setting is the one every result was tested with. `--fine` simulates more rays and lidar revolutions. On the 787 it gave the same coverage (99.64%), a worse RMS (19.6 vs 17.8 mm) and ~1.7× the memory (4.2 vs 2.5 GB), so it isn't the default. A 787 run takes ~20 min on 2 CPU cores; small objects take 2–10 min.
 
+**Interrupted runs resume.** A run saves a checkpoint (`out/scan_ckpt.pkl`) after the fixed scans, after the crane, every ~2 min of compute during Husky exploration, and after the Huskies. If the run is stopped (machine restart, Ctrl-C), running the same command again continues from the last checkpoint and gives the same result as an uninterrupted run (tested by killing a run mid-exploration). The checkpoint is matched to the same simulated object, config and setting, and is deleted when the run finishes. `--no-resume` starts fresh. The checkpoint fingerprint comes from the simulator's truth side; the checkpoint code never opens the object STL.
+
 Outputs:
 - `out/scan.ply`: binary PLY with `x y z` (float) and `sensor` (uchar: 1 BLK360, 2 crane rigid, 3 crane head, 4 Husky)
 - `out/scan_runlog.json`: timeline, time to full scan, localization statistics, collisions, minimum clearances, battery use

@@ -73,7 +73,7 @@ def _worker():
         if not jid:
             time.sleep(2)
             continue
-        log = open(os.path.join(d, "pipeline.log"), "w")
+        log = open(os.path.join(d, "pipeline.log"), "a")       # append: a resumed job keeps its earlier log
         obj, out = os.path.join(d, "object.stl"), os.path.join(d, "scan.ply")
         rc = subprocess.call([sys.executable, "-m", "hangarscan.run", "--object", obj, "--out", out] + MODE_ARGS,
                              cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
@@ -85,6 +85,18 @@ def _worker():
         open(os.path.join(d, "DONE" if rc == 0 else "FAILED"), "w").write(str(time.time()))
 
 
+def _requeue_interrupted():
+    """A job that was RUNNING when the app stopped (restart, crash) goes back
+    to the front of the queue; the pipeline resumes it from its checkpoint."""
+    for j in os.listdir(RUNS):
+        d = _job_dir(j)
+        if _status(j) == "running":
+            os.remove(os.path.join(d, "RUNNING"))
+            open(os.path.join(d, "QUEUED"), "w").write("0")
+            os.utime(os.path.join(d, "QUEUED"), (0, 0))      # oldest -> runs first
+
+
+_requeue_interrupted()
 for _ in range(WORKERS):
     threading.Thread(target=_worker, daemon=True).start()
 

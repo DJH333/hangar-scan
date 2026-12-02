@@ -27,6 +27,7 @@ import time
 import numpy as np
 import yaml
 
+from . import checkpoint
 from .calibration import design_pose, extrinsics_from_survey, simulate_installation, simulate_survey
 from .geometry import apply_T, inv_T, pose_error
 from .io_ply import write_ply
@@ -58,7 +59,7 @@ def ray_hits_box(o, d, lo, hi):
 
 
 class Run:
-    def __init__(self, object_stl, out_ply, quick=False):
+    def __init__(self, object_stl, out_ply, quick=False, resume=True):
         self.t_wall = time.time()
         self.S = _load("config/sensors.yaml")["sensors"]
         self.C = _load("config/system.yaml")
@@ -74,12 +75,36 @@ class Run:
         self.wm = WorldModel()
         self.acc = VoxelAccumulator(self.P["merge_voxel_m"])
         self.blk = BLK360(self.S["leica_blk360_g2"])
+        # checkpoint for resuming an interrupted run (see checkpoint.py)
+        self.ck_path = checkpoint.path_for(out_ply)
+        self.ck_fp = checkpoint.fingerprint(self.truth.scene_id, ROOT, quick)
+        self.ck = checkpoint.load(self.ck_path, self.ck_fp) if resume else None
+        self._ck_last = time.time()
         self.stats = {"blocks": 0, "loc_ok": 0, "pose_err_before": [], "pose_err_after": [],
                       "points_raw": 0, "points_object": 0}
         self.collisions = []
         self.min_clear = {}
         self.events = []            # (sim time, message) for the viewer timeline
         self.replay_pts = []        # time-stamped sample of object points for the viewer
+
+    # ------------------------------------------------------------ checkpoints
+    _CK_SKIP = {"truth", "hmap", "blk", "S", "C", "P", "t_wall", "ck", "ck_path", "ck_fp", "_ck_last"}
+
+    def save_ckpt(self, phase, local=None):
+        st = {k: v for k, v in self.__dict__.items() if k not in self._CK_SKIP}
+        payload = {"fingerprint": self.ck_fp, "phase": phase, "self": st, "local": local,
+                   "wall_elapsed": time.time() - self.t_wall}
+        t0 = time.time()
+        checkpoint.save(self.ck_path, payload)
+        self._ck_last = time.time()
+        self.log(f"checkpoint saved ({phase}, {os.path.getsize(self.ck_path) / 1e6:.0f} MB, {time.time() - t0:.1f} s)")
+
+    def restore_ckpt(self):
+        ck = self.ck
+        self.__dict__.update(ck["self"])
+        self.t_wall = time.time() - ck["wall_elapsed"]     # wall time counts compute only, not downtime
+        self.stats["resumed"] = self.stats.get("resumed", 0) + 1
+        self.log(f"resumed from checkpoint ({ck['phase']}, {ck['wall_elapsed']:.0f} s of compute already done)")
 
     def log(self, msg, t=None):
         line = f"[{'' if t is None else f't={t:7.1f}s '}{time.time() - self.t_wall:6.1f}s wall] {msg}"
@@ -199,7 +224,7 @@ class Run:
         return last_t
 
     # ------------------------------------------------------------ ground exploration
-    def husky_explore(self, bb, roi, T0):
+    def husky_explore(self, bb, roi, T0, resume=None):
         """Event-driven exploration by the two Huskies on a shared world model.
 
         Loop: the robot whose clock is earliest takes the nearest open scan
@@ -250,7 +275,11 @@ class Run:
                 done_cells[max(0, i - r):i + r + 1, max(0, j - r):j + r + 1] = True
 
         it = 0
+        if resume is not None:              # continue exploration from a checkpoint
+            R, done_cells, it = resume["R"], resume["done_cells"], resume["it"]
         while any(not r_["done"] for r_ in R) and it < 400:
+            if time.time() - self._ck_last > float(os.environ.get("HANGARSCAN_CKPT_EVERY", self.P.get("checkpoint_every_s", 120))):
+                self.save_ckpt("husky_partial", {"R": R, "done_cells": done_cells, "it": it})
             it += 1
             r = min((x for x in R if not x["done"]), key=lambda x: x["tl"].t[-1])
             other = [x for x in R if x is not r]
@@ -351,20 +380,9 @@ class Run:
                                 "hangar_m": round(float(mn_h), 3), "hangar_closest_at": where_h}
 
     # ------------------------------------------------------------ main
-    def execute(self):
-        T0 = 35.0
-        bb = self.fixed_scans()
-        if bb is None:
-            raise RuntimeError("no object found by the fixed scanners (crane search fallback: TODO)")
-        self.log(f"object bbox lo={np.round(bb[0], 2)} hi={np.round(bb[1], 2)}", t=30.0)
-        self.fixed_roi(bb)
+    def run_crane(self, T0, roi):
+        end_times = self.ph["end_times"]
         mask = self.wm.object_mask(self.P["cluster_min_points"])
-        bb = self.wm.bbox(mask)
-        self.log(f"refined bbox lo={np.round(bb[0], 2)} hi={np.round(bb[1], 2)}", t=T0)
-        roi = (bb[0] - 2.0, bb[1] + 2.0)
-        end_times = {"blk360": 30.0}
-
-        # ---- crane
         cc = self.C["crane"]
         moves = planner.plan_crane(self.wm, mask, cc, lambda m: self.log(m, t=T0))
         tl = motion.CraneTimeline(cc, [cc["parked"]["bridge_x"], cc["parked"]["trolley_y"], cc["hoisted_head"]["z_max"]], t0=T0)
@@ -390,8 +408,35 @@ class Run:
             self.log(f"crane {which} lidar done; last object data at t={lt}", t=lt)
         self.audit("crane_head", t, lambda k: self._head_points(xyz[k], cc))
 
+
+    def execute(self):
+        T0 = 35.0
+        ck = self.ck
+        if ck is not None:
+            self.restore_ckpt()
+        if not checkpoint.reached(ck, "fixed"):
+            bb = self.fixed_scans()
+            if bb is None:
+                raise RuntimeError("no object found by the fixed scanners (crane search fallback: TODO)")
+            self.log(f"object bbox lo={np.round(bb[0], 2)} hi={np.round(bb[1], 2)}", t=30.0)
+            self.fixed_roi(bb)
+            mask = self.wm.object_mask(self.P["cluster_min_points"])
+            bb = self.wm.bbox(mask)
+            self.log(f"refined bbox lo={np.round(bb[0], 2)} hi={np.round(bb[1], 2)}", t=T0)
+            self.ph = {"bb": bb, "roi": (bb[0] - 2.0, bb[1] + 2.0), "end_times": {"blk360": 30.0}}
+            self.save_ckpt("fixed")
+        bb, roi, end_times = self.ph["bb"], self.ph["roi"], self.ph["end_times"]
+
+        # ---- crane
+        if not checkpoint.reached(ck, "crane"):
+            self.run_crane(T0, roi)
+            self.save_ckpt("crane")
+
         # ---- Huskies: explore and scan (see husky_explore)
-        end_times.update(self.husky_explore(bb, roi, T0))
+        if not checkpoint.reached(ck, "husky"):
+            resume = ck["local"] if (ck is not None and ck["phase"] == "husky_partial") else None
+            end_times.update(self.husky_explore(bb, roi, T0, resume=resume))
+            self.save_ckpt("husky")
 
         # ---- merge
         p, cnt, sensor, sig = self.acc.result()
@@ -419,11 +464,13 @@ class Run:
             "collisions": self.collisions, "min_clearance": self.min_clear,
             "battery": self._battery(end_times),
             "wall_time_s": round(time.time() - self.t_wall, 1),
+            "resumed_from_checkpoint": int(self.stats.get("resumed", 0)),
         }
         self.log(json.dumps(summary, indent=1))
         with open(os.path.splitext(self.out_ply)[0] + "_runlog.json", "w") as f:
             json.dump({"summary": summary, "log": self.log_lines}, f, indent=1)
         self.export_replay(summary)
+        checkpoint.remove(self.ck_path)     # finished: the checkpoint is no longer needed
         return summary
 
     # ------------------------------------------------------------ replay (viewer)
@@ -544,9 +591,11 @@ def main():
     ap.add_argument("--fine", action="store_true",
                     help="finer simulation (more rays/revolutions). Tested: same coverage, worse RMS, ~1.7x memory; not the default")
     ap.add_argument("--quick", action="store_true", help="(deprecated no-op; the default is the tested setting)")
+    ap.add_argument("--no-resume", action="store_true",
+                    help="ignore any checkpoint from an interrupted run of the same object and start fresh")
     a = ap.parse_args()
     # The default ("standard") setting is the one all results were tested with.
-    Run(a.object, a.out, quick=not a.fine).execute()
+    Run(a.object, a.out, quick=not a.fine, resume=not a.no_resume).execute()
 
 
 if __name__ == "__main__":

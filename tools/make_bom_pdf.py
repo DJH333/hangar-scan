@@ -101,7 +101,8 @@ code {{ font-size: 8.5pt; background:#f2f2f2; padding:0 2px; }}
 <h1>Hangar Scan Challenge: hardware bill of materials</h1>
 <p class="lead">Dylan Henry. 10 × Leica BLK360 G2 on the catwalks, 2 × Hesai XT32M2X on the existing overhead crane (trolley + hoisted head),
 2 × Clearpath Husky A300 each with a Hesai XT32M2X. Prices in USD: estimates from public sources, not quotes. The Notes column gives the
-justification for each item of premium hardware. The system write-up is at the end. Date: {today}.</p>
+justification for each item of premium hardware. The system write-up is at the end. Date: {today}.<br>
+<b>Live link:</b> https://djh333-hangar-scan.hf.space/ &nbsp;·&nbsp; <b>Code:</b> https://github.com/DJH333/hangar-scan</p>
 <div class="kpis"><div><b>{money(tot)}</b><span>Point estimate</span></div><div><b>{money(lo)} to {money(hi)}</b><span>Range</span></div>
 <div><b>{len(rows)}</b><span>Line items</span></div><div><b>{len(est)} lines, {100*est_val/tot:.0f}% of value</b><span>Estimate / quote basis</span></div></div>
 <table><thead><tr><th>Item</th><th>Make and model</th><th>Qty</th><th>Unit price</th><th>Extended</th><th>Basis</th><th>Source</th><th colspan="2">Notes</th></tr></thead>

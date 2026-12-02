@@ -48,6 +48,20 @@ The five noise draws use the same world and the same configuration, with differe
 
 Nearly all of the coverage the system misses is surface that faces down or rests on the floor (a car's floor pan, a tank's base, the underside of a part). No floor or overhead sensor can reach it.
 
+**How it was tested.** Every result above comes from an actual run, scored by our scorer; the scores and run logs are in the repository's `results/` folder, and the tables are generated from those files. Besides the 787, the system was tested on five objects of our own, placed off-centre, rotated, tilted or next to a wall, with no settings changed between objects. Running the 787 on five noise draws exposed one real failure: on one draw a Husky was boxed in by phantom low obstacles (its own floor returns, lifted by a small pose tilt) and stopped early, so the scan took 25.6 min. The cause was traced from the run's saved state and fixed (Limitations, third point); that draw now takes 17.8 min, and the configured result did not change. The live link was tested end to end on its hosted hardware: the 787 runs in about 14 min of compute and gives the same result as a local run.
+
+**Against the benchmark.** The only judged submission so far (S-01) reported 91.7% coverage at 27.9 mm RMS in 55.3 min, for $697,252.
+
+| | S-01 | This system (configured run) |
+|---|---|---|
+| Coverage @100 mm (787-10) | 91.7% | 99.63% (99.61–99.63% over 5 draws) |
+| RMS error | 27.9 mm | 18.4 mm (16.1–18.4 mm) |
+| Coverage-to-RMS ratio | 3.29 %/mm | 5.41 %/mm |
+| Time to full scan | 55.3 min | 18.8 min (17.0–18.8 min) |
+| Hardware cost (point estimate) | $697,252 | $414,017 (41% lower) |
+
+Most of the saving comes from reusing what the hangar already has: the overhead crane carries two lidars, and the catwalks carry the fixed scanners. Most of the speed comes from running everything in parallel: the fixed scanners search the whole floor in one 30 s scan, then the crane and both Huskies work at the same time. Our numbers come from our own simulator and scorer, not GMR's judging runs; the scorer reproduces GMR's numbers on their sample cloud.
+
 ## 7. Limitations
 
 - The crane bridge is part of the static hangar STL, so the ray caster doesn't move its girders with our crane.
@@ -57,4 +71,8 @@ Nearly all of the coverage the system misses is surface that faces down or rests
 
 ## 8. How it was built
 
-Dylan Henry designed the system, chose the hardware and its trade-offs, researched and checked the specifications and prices, and directed and reviewed the work. The code was written with an AI assistant (Anthropic's Claude) under that direction, as Rule 14 permits. Code, configuration and local-run instructions: github.com/DJH333/hangar-scan.
+**Who did what.** Dylan Henry designed the system and made the hardware decisions: fixed scanners on the catwalks (10 rather than 6 or none), Clearpath Husky A300s rather than Spot, both a rigid and a hoisted lidar on the crane, and the Hesai XT32M2X for its 40° vertical field of view. He researched and checked product specifications, prices, battery life and charge times (finding, for example, that the BLK360 G2 cannot run on external power alone, and that Clearpath's product page misstates the Husky's runtimes), set up the hosting, and reviewed the results and documents.
+
+The code, this write-up and the BOM document were written by an AI assistant (Anthropic's Claude) under that direction, as Rule 14 permits. Every design decision, the reasons for it, the problems found in testing and how they were fixed are recorded in a decisions log that was kept throughout.
+
+**Links.** Live link (upload an STL, download the stitched .ply): https://djh333-hangar-scan.hf.space/ · Code, sensor configuration and local-run instructions: https://github.com/DJH333/hangar-scan

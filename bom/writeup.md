@@ -44,12 +44,15 @@ Our scorer follows GMR's stated metric: coverage is the share of the surface wit
 
 RESULTS_TABLE
 
+The five noise draws use the same world and the same configuration, with different random sensor noise, calibration and odometry errors. They show how much of the result is luck: coverage is essentially fixed, and RMS moves by about 1–2 mm.
+
 Nearly all of the coverage the system misses is surface that faces down or rests on the floor (a car's floor pan, a tank's base, the underside of a part). No floor or overhead sensor can reach it.
 
 ## 7. Limitations
 
 - The crane bridge is part of the static hangar STL, so the ray caster doesn't move its girders with our crane.
 - Our own robots are not in the ray-cast scene, so they don't occlude each other's scans. A real system masks them using their own localization.
+- Points from mobile lidars that land in the lowest 25 cm of the planning map are not used for path planning: a small pose tilt lifts distant floor returns by more than 10 cm, and these phantom obstacles once boxed a Husky in. Real low objects are mapped by the fixed scanners.
 - XT32M2X revolutions are simulated at every 4th revolution, and the BLK360 scans only toward the detected object. Both are compute shortcuts that give fewer points than real hardware would (conservative).
 
 ## 8. How it was built

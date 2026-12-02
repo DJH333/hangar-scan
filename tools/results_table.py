@@ -1,7 +1,7 @@
 """Build the write-up's results tables from actual run outputs (no hand-typed numbers).
 
 Usage: python tools/results_table.py --seeds out/seeds2 --suite out/suite_final2 > bom/results_table.md
-Reads <name>_score.json (our scorer) and <name>_runlog.json (the pipeline's run log).
+Reads <name>_score.json (the project's scorer) and <name>_runlog.json (the pipeline's run log).
 """
 import argparse, glob, json, os, statistics as st
 
@@ -46,7 +46,7 @@ def main():
                    f"{min(rms):.1f}–{max(rms):.1f} mm (mean {st.mean(rms):.1f}) | {min(tt):.1f}–{max(tt):.1f} min | "
                    f"{sum(len(r['collisions']) for _, _, r in rows)} | |")
     out.append("")
-    out.append("**Our own test objects (configured seed), placed off-centre, rotated, tilted or next to a wall:**\n")
+    out.append("**My own test objects (configured seed), placed off-centre, rotated, tilted or next to a wall:**\n")
     out.append("| Object | Coverage @100 mm | RMS error | Time to full scan | Collisions | Points |")
     out.append("|---|---|---|---|---|---|")
     for n, label in NAMES.items():

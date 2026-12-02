@@ -9,7 +9,7 @@
 | 3 | 99.63% | 0.63% | 16.1 mm | 17.8 min | 0 | 4.0 M |
 | **Range over 5 draws** | 99.61–99.63% | | 16.1–18.4 mm (mean 17.3) | 17.0–18.8 min | 0 | |
 
-**Our own test objects (configured seed), placed off-centre, rotated, tilted or next to a wall:**
+**My own test objects (configured seed), placed off-centre, rotated, tilted or next to a wall:**
 
 | Object | Coverage @100 mm | RMS error | Time to full scan | Collisions | Points |
 |---|---|---|---|---|---|

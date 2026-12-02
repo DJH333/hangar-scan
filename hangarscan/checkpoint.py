@@ -32,7 +32,7 @@ VERSION = 1
 PHASES = ["fixed", "crane", "husky_partial", "husky"]
 
 
-def fingerprint(scene_id, root, quick):
+def fingerprint(scene_id, root, quick, seed=0):
     """scene_id comes from the simulator's TruthScene (a hash of the mesh it
     loaded for ray casting). This module never opens the object STL."""
     h = hashlib.sha1(scene_id.encode())
@@ -40,6 +40,7 @@ def fingerprint(scene_id, root, quick):
         with open(p, "rb") as f:
             h.update(f.read())
     h.update(b"quick" if quick else b"fine")
+    h.update(f"seed{seed}".encode())
     h.update(str(VERSION).encode())
     return h.hexdigest()
 

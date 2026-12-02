@@ -59,12 +59,17 @@ def ray_hits_box(o, d, lo, hi):
 
 
 class Run:
-    def __init__(self, object_stl, out_ply, quick=False, resume=True):
+    def __init__(self, object_stl, out_ply, quick=False, resume=True, seed=None):
         self.t_wall = time.time()
         self.S = _load("config/sensors.yaml")["sensors"]
         self.C = _load("config/system.yaml")
         self.P = self.C["pipeline"]
+        if seed is not None:                 # variance studies only: a different random draw of the same world
+            self.C["seed"] = int(seed)
         self.rng = np.random.default_rng(self.C["seed"])
+        # Separate stream for the viewer's point sample, so the presentation
+        # export can never change what the simulation draws.
+        self.rng_view = np.random.default_rng([self.C["seed"], 7919])
         self.quick = quick
         self.out_ply = out_ply
         self.events = []
@@ -77,7 +82,7 @@ class Run:
         self.blk = BLK360(self.S["leica_blk360_g2"])
         # checkpoint for resuming an interrupted run (see checkpoint.py)
         self.ck_path = checkpoint.path_for(out_ply)
-        self.ck_fp = checkpoint.fingerprint(self.truth.scene_id, ROOT, quick)
+        self.ck_fp = checkpoint.fingerprint(self.truth.scene_id, ROOT, quick, self.C["seed"])
         self.ck = checkpoint.load(self.ck_path, self.ck_fp) if resume else None
         self._ck_last = time.time()
         self.stats = {"blocks": 0, "loc_ok": 0, "pose_err_before": [], "pose_err_after": [],
@@ -465,6 +470,7 @@ class Run:
             "battery": self._battery(end_times),
             "wall_time_s": round(time.time() - self.t_wall, 1),
             "resumed_from_checkpoint": int(self.stats.get("resumed", 0)),
+            "seed": int(self.C["seed"]),
         }
         self.log(json.dumps(summary, indent=1))
         with open(os.path.splitext(self.out_ply)[0] + "_runlog.json", "w") as f:
@@ -477,7 +483,7 @@ class Run:
     def _sample_replay(self, P, t, code, n):
         if len(P) == 0:
             return
-        k = self.rng.choice(len(P), min(n, len(P)), replace=False)
+        k = self.rng_view.choice(len(P), min(n, len(P)), replace=False)
         self.replay_pts.append((P[k].astype(np.float32), np.full(len(k), t, np.float32), np.full(len(k), code, np.uint8)))
 
     def export_replay(self, summary):
@@ -591,11 +597,13 @@ def main():
     ap.add_argument("--fine", action="store_true",
                     help="finer simulation (more rays/revolutions). Tested: same coverage, worse RMS, ~1.7x memory; not the default")
     ap.add_argument("--quick", action="store_true", help="(deprecated no-op; the default is the tested setting)")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="random seed of the simulated noise (default: config). For variance studies, not tuning")
     ap.add_argument("--no-resume", action="store_true",
                     help="ignore any checkpoint from an interrupted run of the same object and start fresh")
     a = ap.parse_args()
     # The default ("standard") setting is the one all results were tested with.
-    Run(a.object, a.out, quick=not a.fine, resume=not a.no_resume).execute()
+    Run(a.object, a.out, quick=not a.fine, resume=not a.no_resume, seed=a.seed).execute()
 
 
 if __name__ == "__main__":

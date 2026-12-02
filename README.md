@@ -50,3 +50,18 @@ hangarscan/autonomy/       PIPELINE: hangar map, world model, planning, localiza
 hangarscan/eval/score.py   our scorer (coverage @100 mm and @3 mm, RMS)
 tests/                     isolation test, unseen test objects
 ```
+
+## Rule-compliance self-check (run before submitting)
+
+From the repo folder:
+
+```bash
+python tests/test_isolation.py                     # must print: isolation tests passed
+grep -n -E "T_true|\bTt\b" hangarscan/run.py       # every use of a TRUE pose
+grep -rn "object_stl" hangarscan/                  # every use of the object STL path
+```
+
+What a pass looks like:
+1. The test passes. It fails if anything in `hangarscan/autonomy/` imports the simulator or scorer, or if a file other than `sim/truth.py`, `eval/score.py` (object) or `autonomy/hangar_map.py` (hangar) loads a mesh.
+2. True poses appear only where the simulator ray-casts from the real sensor position, where estimates are made as "true pose + modelled error" (how a simulated survey or odometry sensor reports), in logged diagnostics (error statistics), or where the truth itself is created. Points are only ever placed with `T_est` / `Te`, never with `T_true` / `Tt`.
+3. The object STL path reaches only `TruthScene(...)` (simulated sensing + collision audit) and `eval/score.py` (scoring).

@@ -3,8 +3,11 @@
 | Noise draw (seed) | Coverage @100 mm | Coverage @3 mm | RMS error | Time to full scan | Collisions | Points |
 |---|---|---|---|---|---|---|
 | **7 (configured)** | 99.63% | 0.60% | 18.4 mm | 18.8 min | 0 | 4.0 M |
+| 0 | 99.63% | 0.59% | 17.3 mm | 17.8 min | 0 | 4.0 M |
+| 1 | 99.61% | 0.60% | 17.6 mm | 17.0 min | 0 | 4.0 M |
+| 2 | 99.63% | 0.61% | 17.3 mm | 17.8 min | 0 | 4.0 M |
 | 3 | 99.63% | 0.63% | 16.1 mm | 17.8 min | 0 | 4.0 M |
-| **Range over 2 draws** | 99.63–99.63% | | 16.1–18.4 mm (mean 17.2) | 17.8–18.8 min | 0 | |
+| **Range over 5 draws** | 99.61–99.63% | | 16.1–18.4 mm (mean 17.3) | 17.0–18.8 min | 0 | |
 
 **Our own test objects (configured seed), placed off-centre, rotated, tilted or next to a wall:**
 

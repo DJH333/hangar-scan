@@ -23,5 +23,9 @@ jobs:
           cp space/README.md README.md
           rm -rf .git && git init -q -b main
           git config user.email "actions@github.com" && git config user.name "GitHub Actions"
+          # Hugging Face rejects binary files pushed without LFS/Xet, so track them with git-lfs.
+          git lfs install
+          git lfs track "*.stl" "*.glb" "*.pdf" "*.png" "*.bin" "*.ply"
+          git add .gitattributes
           git add -A && git commit -q -m "Deploy from GitHub ${GITHUB_SHA::7}"
           git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main

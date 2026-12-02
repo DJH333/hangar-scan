@@ -3,10 +3,8 @@ title: Hangar Scan
 emoji: ✈️
 colorFrom: yellow
 colorTo: gray
-sdk: gradio
-sdk_version: 5.50.0
-python_version: "3.11"
-app_file: app.py
+sdk: docker
+app_port: 7860
 pinned: true
 license: mit
 short_description: Autonomous hangar scan — upload an STL, get a stitched .ply

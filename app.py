@@ -3,8 +3,8 @@
 Background mode (allowed by the challenge): each upload becomes a job with its
 own results page, /job/<id>. The page refreshes itself, shows progress and the
 queue position, and when the job is done offers the .ply download, the run log,
-our score and the 3D playback viewer. Jobs run one at a time (the host has 2
-CPUs), so several judges can upload; later jobs wait in the queue.
+our score and the 3D playback viewer. Up to HANGARSCAN_WORKERS jobs run at
+once (3 on the 8-vCPU Space); later jobs wait in the queue.
 
 The pipeline is run exactly as locally:  python -m hangarscan.run --object ... --out ...
 The uploaded STL goes only to the simulator (ray casting + collision audit) and,
@@ -56,17 +56,23 @@ def _queue():
     return sorted(js, key=lambda j: os.path.getmtime(os.path.join(_job_dir(j), "QUEUED")))
 
 
+_claim = threading.Lock()
+WORKERS = max(1, int(os.environ.get("HANGARSCAN_WORKERS", "1")))   # parallel jobs (3 on the 8-vCPU Space)
+
+
 def _worker():
-    """Runs queued jobs one at a time, oldest first."""
+    """Takes the oldest queued job; several workers can run in parallel."""
     while True:
-        q = _queue()
-        if not q:
+        with _claim:                      # claim atomically so two workers never take the same job
+            q = _queue()
+            jid = q[0] if q else None
+            if jid:
+                d = _job_dir(jid)
+                os.remove(os.path.join(d, "QUEUED"))
+                open(os.path.join(d, "RUNNING"), "w").write(str(time.time()))
+        if not jid:
             time.sleep(2)
             continue
-        jid = q[0]
-        d = _job_dir(jid)
-        os.remove(os.path.join(d, "QUEUED"))
-        open(os.path.join(d, "RUNNING"), "w").write(str(time.time()))
         log = open(os.path.join(d, "pipeline.log"), "w")
         obj, out = os.path.join(d, "object.stl"), os.path.join(d, "scan.ply")
         rc = subprocess.call([sys.executable, "-m", "hangarscan.run", "--object", obj, "--out", out] + MODE_ARGS,
@@ -79,7 +85,8 @@ def _worker():
         open(os.path.join(d, "DONE" if rc == 0 else "FAILED"), "w").write(str(time.time()))
 
 
-threading.Thread(target=_worker, daemon=True).start()
+for _ in range(WORKERS):
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def submit(stl_path):
@@ -123,7 +130,7 @@ def job_page(jid: str):
     refresh = '<meta http-equiv="refresh" content="10">' if st in ("queued", "running") else ""
     if st == "queued":
         q = _queue()
-        extra = f"(position {q.index(jid) + 1} in the queue; jobs run one at a time)" if jid in q else ""
+        extra = f"(position {q.index(jid) + 1} in the queue; {WORKERS} job(s) run at a time)" if jid in q else ""
     logp = os.path.join(d, "pipeline.log")
     tail = ""
     if os.path.exists(logp):

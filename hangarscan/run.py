@@ -78,11 +78,15 @@ class Run:
                       "points_raw": 0, "points_object": 0}
         self.collisions = []
         self.min_clear = {}
+        self.events = []            # (sim time, message) for the viewer timeline
+        self.replay_pts = []        # time-stamped sample of object points for the viewer
 
     def log(self, msg, t=None):
         line = f"[{'' if t is None else f't={t:7.1f}s '}{time.time() - self.t_wall:6.1f}s wall] {msg}"
         print(line, flush=True)
         self.log_lines.append(line)
+        if t is not None:
+            self.events.append((float(t), msg))
 
     # ------------------------------------------------------------ phase 1
     def fixed_scans(self):
@@ -133,6 +137,7 @@ class Run:
             pw = apply_T(f["T_est"], ps)
             keep = remove_hangar(self.hmap, pw, sig)
             self.acc.add(pw[keep], sig[keep], o, SENSOR_CODES["blk360"])
+            self._sample_replay(pw[keep], 30.0, SENSOR_CODES["blk360"], 6000)
             self.wm.add_object_points(pw[keep], source_bit=si)
             self.wm.carve(o, pw, self.rng, max_rays=300000)
             self.wm.carve(o, pw, self.rng, max_rays=2_000_000, z_band=(0.0, 2.5))   # floor band for the Huskies
@@ -184,6 +189,7 @@ class Run:
             if on_block is not None:
                 on_block(P, O, keep)
             self.acc.add(P[keep], Sg[keep], O[keep], code)
+            self._sample_replay(P[keep], float(t[ks[-1]]), code, 400)
             # World model: mobile returns within 10 cm of the floor are not trusted
             # (residual floor noise would appear as low "obstacles" around a robot).
             self.wm.add_object_points(P[keep & (P[:, 2] > 0.10)])
@@ -336,9 +342,11 @@ class Run:
                 where_h = (float(t[k]), np.round(pts.mean(axis=0), 2).tolist())
             mn_o, mn_h = min(mn_o, do), min(mn_h, dh)
             if do < 0.02:
-                self.collisions.append({"t": float(t[k]), "robot": name, "with": "object", "clearance_m": do})
+                self.collisions.append({"t": float(t[k]), "robot": name, "with": "object", "clearance_m": do,
+                                        "at": np.round(pts.mean(axis=0), 2).tolist()})
             if dh < 0.0:
-                self.collisions.append({"t": float(t[k]), "robot": name, "with": "hangar", "clearance_m": dh})
+                self.collisions.append({"t": float(t[k]), "robot": name, "with": "hangar", "clearance_m": dh,
+                                        "at": np.round(pts.mean(axis=0), 2).tolist()})
         self.min_clear[name] = {"object_m": round(float(mn_o), 3) if np.isfinite(mn_o) else ">1.0",
                                 "hangar_m": round(float(mn_h), 3), "hangar_closest_at": where_h}
 
@@ -394,6 +402,7 @@ class Run:
             p, sensor = p[k], sensor[k]
         os.makedirs(os.path.dirname(os.path.abspath(self.out_ply)), exist_ok=True)
         write_ply(self.out_ply, p, sensor)
+        self.final_xyz = p
         t_full = max(v for v in end_times.values() if v is not None)
         summary = {
             "time_to_full_scan_s": round(float(t_full), 1),
@@ -414,7 +423,65 @@ class Run:
         self.log(json.dumps(summary, indent=1))
         with open(os.path.splitext(self.out_ply)[0] + "_runlog.json", "w") as f:
             json.dump({"summary": summary, "log": self.log_lines}, f, indent=1)
+        self.export_replay(summary)
         return summary
+
+    # ------------------------------------------------------------ replay (viewer)
+    def _sample_replay(self, P, t, code, n):
+        if len(P) == 0:
+            return
+        k = self.rng.choice(len(P), min(n, len(P)), replace=False)
+        self.replay_pts.append((P[k].astype(np.float32), np.full(len(k), t, np.float32), np.full(len(k), code, np.uint8)))
+
+    def export_replay(self, summary):
+        """Everything the viewer needs to play the run back (truth-side poses are fine
+        here: this is presentation, not the pipeline)."""
+        base = os.path.splitext(self.out_ply)[0]
+        step = int(round(1.0 / motion.DT))
+        tracks = {}
+        if hasattr(self, "crane_traj"):
+            t, xyz = self.crane_traj
+            tracks["crane"] = {"t": np.round(t[::step], 2).tolist(), "xyz": np.round(xyz[::step], 3).tolist(),
+                               "rigid_z": self.C["crane"]["rigid_lidar"]["z"]}
+        for rid, t, st in getattr(self, "husky_traj", []):
+            d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(st[:, 0]), np.diff(st[:, 1])))])
+            tracks[rid] = {"t": np.round(t[::step], 2).tolist(), "xy_yaw": np.round(st[::step], 3).tolist(),
+                           "dist": np.round(d[::step], 3).tolist()}
+        fixed = [{"id": f["id"], "T": np.round(f["T_true"], 5).tolist(),
+                  "inverted": bool(f["T_true"][2, 2] < 0)} for f in self.fixed]
+        F = self.C["fixed_scanners"]
+        rep = {
+            "summary": summary,
+            "tracks": tracks,
+            "fixed_scanners": fixed,
+            "survey_targets": F.get("survey_targets", []),
+            "events": [{"t": round(a, 1), "msg": b} for a, b in self.events],
+            "collisions": self.collisions,
+            "sensors": {
+                "blk360": {"range_m": self.S["leica_blk360_g2"]["simulated"]["range_m"]["max"], "el_min_deg": -45, "el_max_deg": 90},
+                "xt32m2x": {"range_m": self.S["hesai_xt32m2x"]["simulated"]["range_m"]["max"],
+                            "fan_deg": [-20.8, 19.5]},
+            },
+            "husky": {k: self.C["ground_robots"][k] for k in ("footprint_m", "body_height_m", "sensor_height_m")},
+            "sensor_codes": SENSOR_CODES,
+        }
+        with open(base + "_replay.json", "w") as f:
+            json.dump(rep, f)
+        if self.replay_pts:
+            P = np.concatenate([a for a, _, _ in self.replay_pts])
+            T = np.concatenate([b for _, b, _ in self.replay_pts])
+            C = np.concatenate([c for _, _, c in self.replay_pts])
+            # show only samples that survived into the final cloud (within 5 cm of it)
+            if getattr(self, "final_xyz", None) is not None and len(self.final_xyz):
+                from scipy.spatial import cKDTree
+                d, _ = cKDTree(self.final_xyz).query(P, distance_upper_bound=0.05)
+                ok = np.isfinite(d)
+                P, T, C = P[ok], T[ok], C[ok]
+            o = np.argsort(T, kind="stable")
+            buf = np.empty(len(P), dtype=[("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("t", "<f4"), ("s", "u1"), ("pad", "u1", 3)])
+            buf["x"], buf["y"], buf["z"] = P[o, 0], P[o, 1], P[o, 2]
+            buf["t"], buf["s"] = T[o], C[o]
+            buf.tofile(base + "_replay_points.bin")
 
     # ------------------------------------------------------------ helpers
     def _path_len(self, st):

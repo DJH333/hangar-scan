@@ -65,3 +65,15 @@ What a pass looks like:
 1. The test passes. It fails if anything in `hangarscan/autonomy/` imports the simulator or scorer, or if a file other than `sim/truth.py`, `eval/score.py` (object) or `autonomy/hangar_map.py` (hangar) loads a mesh.
 2. True poses appear only where the simulator ray-casts from the real sensor position, where estimates are made as "true pose + modelled error" (how a simulated survey or odometry sensor reports), in logged diagnostics (error statistics), or where the truth itself is created. Points are only ever placed with `T_est` / `Te`, never with `T_true` / `Tt`.
 3. The object STL path reaches only `TruthScene(...)` (simulated sensing + collision audit) and `eval/score.py` (scoring).
+
+## Viewing a run (playback viewer)
+
+Every run also writes `<out>_replay.json` and `<out>_replay_points.bin`. To watch one:
+
+```bash
+python -m http.server 8000          # from the repo folder
+# then open, e.g.:
+# http://localhost:8000/viewer/index.html?run=../out/scan&obj=../path/to/object.stl
+```
+
+The viewer shows the hangar (cutaway), robots and sensors (Clearpath Husky A300 meshes from Clearpath's BSD-licensed repo; Hesai XT32M2X and Leica BLK360 G2 built to datasheet dimensions), wheel and crane motion, sensor fields of view, paths, survey targets (fiducials), collisions, and the point cloud growing over time. To score a run for the viewer's KPI panel, save the scorer output as `<out>_score.json`.

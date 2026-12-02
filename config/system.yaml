@@ -39,6 +39,18 @@ fixed_scanners:
   # simulator knows.
   install_error_sigma: {xyz_m: 0.010, rpy_deg: 0.30}
 
+  # Permanent survey targets (fiducials) on the walls and columns, tied into the
+  # hangar frame by total station. Each BLK360 resects its pose from >= 4 of them.
+  survey_targets:
+    - [-39.7, -20.0, 3.0]
+    - [-39.7,  20.0, 3.0]
+    - [ 39.7, -20.0, 3.0]
+    - [ 39.7,  20.0, 3.0]
+    - [-13.0, -35.7, 9.0]
+    - [ 13.0,  35.7, 9.0]
+    - [-30.0,  35.7, 15.0]
+    - [ 30.0, -35.7, 15.0]
+
   # Calibration (survey) error: how far our ESTIMATED pose is from the true
   # pose. See hangarscan/autonomy/calibration.py for the method and the reasoning.
   survey_error_sigma:
